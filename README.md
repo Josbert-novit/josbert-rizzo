@@ -1,4 +1,4 @@
-# Sistema de mantenimiento — TP Academia Novit 2026 (Entregas 1 y 2)
+# Sistema de mantenimiento — TP Academia Novit 2026 (Entregas 1, 2 y 3)
 
 Sistema que se conecta a la planta simulada [academia2026-tp](../academia2026-tp) para recibir
 notas de voz del operador, detectar anomalías y asistir al planificador en la aprobación de
@@ -19,7 +19,7 @@ notas de voz del operador, detectar anomalías y asistir al planificador en la a
 | --- | --- | --- |
 | **PC de planta** (`planta-lan`, label `academia.planta: pc`, sale solo por `enlace:3128`) | `agente` (MQTT, transcripción Whisper, detección, alerta S1-S4, diálogo con la tablet, reglas de aprobación, órdenes, cierres) y `ollama` (qwen2.5:1.5b para extracción/análisis/cierre, bge-m3 para el RAG) | Todo lo que puntúa en tiempo real o protege a las personas tiene que andar con el enlace caído (`fuga-sin-enlace`) |
 | **Red propia** (`backend`) | `postgres` (pgvector, diálogos, órdenes, cola de fotos) y `central` (interfaz HTTP del planificador, supervisor e inspector, puerto 8200) | Estado durable que sobrevive al corte de luz y una interfaz para las personas |
-| **Nube** (solo con el enlace arriba) | Visión NVIDIA NIM (`nvidia/nemotron-3.5-super-vl-120b-a12b`) para las fotos | No hay un modelo de visión que corra en CPU sin GPU. Sin enlace, la foto queda en cola y se analiza cuando vuelve; la alerta y la orden nunca esperan a la visión |
+| **Nube** (solo con el enlace arriba y `NVIDIA_API_KEY`) | Visión NVIDIA NIM (`nvidia/nemotron-3.5-super-vl-120b-a12b`) para las fotos, y el **análisis de órdenes escalado** (`nvidia/nemotron-3.5-lightning-30b-a3b`) cuando el modelo local no pasa el validador | No hay un modelo de visión que corra en CPU sin GPU, y el análisis de una orden es lo único que gana con un modelo grande. Sin enlace, la foto y el análisis en nube quedan en la **cola de salida persistida** y salen en orden cuando vuelve; la alerta, el parte y la orden nunca esperan a la nube. Detalle y medición: [Entrega 3](#entrega-3-qué-modelo-dónde-corre-y-cuánto-cuesta) |
 
 **Por qué el agente está en dos redes y Postgres no lleva el label de planta.** El contrato
 (`docs/contrato.md`) dice que lo que corre en la PC de planta va solo en `planta-lan`. El agente
@@ -46,7 +46,8 @@ El detalle de qué modelo se usa en cada tarea, versión, consumo y costo está 
 | --- | --- | --- |
 | Diálogo en curso con la tablet (parte en borrador, fila en pregunta, pasos y tokens consumidos, firmas de preguntas para detectar loops) | Postgres, `dialogos_pendientes` (`persistencia/memoria.py`) | Mientras el parte esté en `Borrador`; se borra cuando se publica el parte. Un diálogo que nunca se contesta queda en la tabla (limitación conocida, sin limpieza por tiempo) |
 | Órdenes y su historia de estados (con `correlacion_id`) | Postgres, `ordenes` (`persistencia/ordenes.py`) | Siempre: es el registro de mantenimiento |
-| Fotos pendientes de análisis | Postgres, `fotos_pendientes_analisis` (`persistencia/fotos.py`) | Hasta que se analizan con el enlace arriba |
+| Cola de salida: fotos pendientes de visión y análisis en nube diferidos | Postgres, `cola_salida` (`persistencia/cola_salida.py`, `seq` + clave única) | Hasta que salen, en orden, con el enlace arriba; con tope de intentos |
+| Registro de decisiones (cada paso: modelo, tools con argumentos, tokens, costo, ms) | Postgres, `traza_pasos` (`persistencia/traza.py`) | Siempre; se consulta con `GET /api/traza` |
 | Parte confirmado y transcripción | Disco, volumen `notas-media` (`parte.json`, `transcripcion.txt`) | Siempre, como auditoría |
 | Manuales para el RAG | Postgres + pgvector | Se reindexan al arrancar; solo las revisiones vigentes se citan |
 
@@ -394,6 +395,64 @@ Ejemplo de configuración para un cliente MCP:
   "args": ["compose", "-p", "josbert-rizzo", "exec", "-T", "agente",
            "python", "-m", "sistema.integraciones.mcp_server"]}}}
 ```
+
+## Entrega 3: qué modelo, dónde corre y cuánto cuesta
+
+Detalle, matriz completa y límites en [INFORME.md](INFORME.md) (sección Entrega 3).
+
+**Router** (`llm/router.py`, perfiles y precios en `datos/modelos.yaml`): reglas primero (alerta, parser del
+parte, respuestas del operador, cierre y reglas de aprobación corren en código, sin modelo); modelo local
+para lo que el parser no entiende; el análisis de una orden prueba primero el modelo local y, **solo si el
+revisor en código lo rechaza**, escala una vez a `nvidia/nemotron-3.5-lightning-30b-a3b` (si hay enlace y
+`NVIDIA_API_KEY`). Sin enlace, sin clave, con 429 sin resolver o con `ROUTER_NUBE=0` cae al modelo local
+y el análisis en nube queda en la cola. Los datos personales se tapan antes de salir (`llm/filtro_salida.py`).
+El modelo nunca decide el estado de una orden: sigue siendo `evaluar_reglas`.
+
+**Qué corre dónde**
+
+| Tarea | PC de planta (sin enlace) | Nube |
+|---|---|---|
+| Transcripción | Whisper small int8 | — |
+| Alerta de seguridad, parte, respuestas, cierre, reglas | código (ms) | — |
+| Extracción de respaldo | `qwen2.5:1.5b` | — |
+| Análisis de la orden | `qwen2.5:1.5b` | Nemotron lightning si el revisor rechaza (diferido a la cola sin enlace) |
+| Visión de fotos | — (cola hasta que vuelva el enlace) | Nemotron VL |
+
+**Cola de salida persistida** (`persistencia/cola_salida.py`): fotos y análisis en nube diferidos, en Postgres,
+con `seq` y clave única; un único consumidor los procesa en orden cuando vuelve el enlace, con tope de
+intentos. `pendientes_sincronizar` = cola pendiente + órdenes sin publicar al broker; `enlace_ok` es el
+estado real del proxy y una falla de red a la nube lo baja al instante. En la corrida `entrega3-v2`
+(`tormenta-perfecta`, `fuga-sin-enlace`, `sin-luz`): E1, E2 y E3 al 100 %; `pendientes_sincronizar`
+subió durante el corte y volvió a 0.
+
+**Registro de decisiones** (cada paso: modelo, tool con argumentos, tokens, costo de referencia y real, ms):
+
+```bash
+curl "localhost:8200/api/traza?orden_id=ORD-EVT-...&tarea=analisis"   # también nota_id, desde
+curl localhost:8200/api/costos/resumen                                 # por tarea y por modelo
+python -m evaluacion.costos                                            # por nota, por orden, 1.000 notas
+```
+
+**Tabla de mediciones** (4 CPU / 8 GB, sin GPU; corrida `entrega3-v2`, muestreo cada 5 s)
+
+| Medida | Valor |
+|---|---|
+| RAM pico: agente / ollama / postgres / central | 966 / 2961 / 86 / 48 MiB (≈ 4.1 GiB de 8) |
+| CPU % prom / pico: agente · ollama | 45 / 250 · 70 / 176 |
+| Arranque completo del agente | 11.1 a 16.0 s (36.5 s el último, probable reinicio tras el corte) |
+| `qwen2.5:1.5b` (extracción) | 21 tok/s de generación, p50 7.4 s, p95 12.4 s por nota que llega al LLM |
+| `gemma4:e2b` / `ministral-3:3b` / `qwen3.5:4b` | 17 / 10 / 6 tok/s; p50 11.4 / 13.6 / 32.9 s |
+| Memoria de los modelos (`ollama ps`) | 1.17 / 1.08 / 2.73 / 3.15 GB; `qwen3.5:9b` (6.6 GB) no entra |
+| Alerta de seguridad | regla: 0.0 s, 100 % |
+| Costo por nota / por orden (referencia) | ≈ 0.00009 / ≈ 0.0055 USD; real 0 |
+| Presupuesto de 1.000 notas (referencia) | ≈ USD 1.07; real USD 0 |
+
+Las latencias de modelos locales están medidas con el Ollama del host a 4 hilos y sin GPU; la RAM y la CPU
+salen del muestreo de la corrida del corrector. Supuestos del presupuesto y punto de equilibrio contra API:
+INFORME.
+
+Evaluar de nuevo: `python -m evaluacion.datasets.construir`, `python -m evaluacion.matriz medir ...`,
+`python -m evaluacion.matriz informe`, `python -m evaluacion.medir_recursos muestrear|informe`.
 
 ## Cómo correr los tests
 

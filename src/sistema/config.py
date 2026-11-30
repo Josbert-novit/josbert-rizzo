@@ -28,6 +28,13 @@ class Config:
     # visión multimodal — se usa la nube (requiere NVIDIA_API_KEY) y se encola cuando no hay
     # enlace (ver `llm/vision.py` y `persistencia/ordenes.py`).
     nvidia_api_key = os.getenv("NVIDIA_API_KEY") or ""
+    # Entrega 3 (Fase 17): router. `ROUTER_NUBE=0` apaga la nube (todo local); el timeout acota la
+    # llamada de análisis en la nube (después cae a la orden de inspección + cola de salida).
+    router_nube_habilitada = os.getenv("ROUTER_NUBE", "1") != "0"
+    timeout_analisis_nube_s = float(os.getenv("TIMEOUT_ANALISIS_NUBE_S", "40"))
+    # Fase 20.3: contexto del análisis con el prefijo estable arriba (aprovecha la caché de prefijo
+    # del proveedor). Apagado por defecto: cambia el orden del prompt que midió el corrector.
+    analisis_prefijo_estable = os.getenv("ANALISIS_PREFIJO_ESTABLE", "0") == "1"
     nvidia_modelo_vision = os.getenv("NVIDIA_MODELO_VISION") or "nvidia/nemotron-3.5-super-vl-120b-a12b"
 
     # Corte (4.1): si procesar una nota (descarga + transcripción + extracción + resolución)
@@ -102,6 +109,8 @@ class Config:
     colmatacion_ventana_h = float(os.getenv("COLMATACION_VENTANA_H", "4"))
     intervalo_sondeo_colmatacion_s = float(os.getenv("INTERVALO_SONDEO_COLMATACION_S", "2"))
     intervalo_latido_s = float(os.getenv("INTERVALO_LATIDO_S", "30"))
+    # Entrega 3 (Fase 16.5): cada cuánto se publica `sistema/metricas` (tokens por modelo, de la traza).
+    intervalo_metricas_s = float(os.getenv("INTERVALO_METRICAS_S", "30"))
     intervalo_sondeo_estado_s = float(os.getenv("INTERVALO_SONDEO_ESTADO_S", "2"))
     intervalo_reconciliacion_s = float(os.getenv("INTERVALO_RECONCILIACION_S", "5"))
 

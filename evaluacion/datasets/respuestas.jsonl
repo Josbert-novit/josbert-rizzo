@@ -1,0 +1,22 @@
+{"id": "auditoria-e2-completa/contratista:22b251db", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["B-101", "B-102", "B-103"], "respuesta": "La uno.", "esperado": "B-101"}
+{"id": "auditoria-e2-completa/contratista:7087a61b", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["F-201A", "F-201B"], "respuesta": "El filtro b.", "esperado": "F-201B"}
+{"id": "auditoria-e2-completa/tormenta-perfecta:ec920544", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["B-101", "B-102", "B-103"], "respuesta": "La correcta es la dos.", "esperado": "B-102"}
+{"id": "cpu4/contratista:f99e3cf1", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["B-101", "B-102", "B-103"], "respuesta": "Ninguna de esas, era la uno.", "esperado": "B-101"}
+{"id": "cpu4/contratista:46e4acc0", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["B-101", "B-102", "B-103"], "respuesta": "Era la uno.", "esperado": "B-101"}
+{"id": "cpu4/contratista:3f15b3a7", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["F-201A", "F-201B"], "respuesta": "Ninguna de esas, era el filtro B.", "esperado": "F-201B"}
+{"id": "cpu4/fuga-sin-enlace:9fd72012", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["B-101", "B-102", "B-103"], "respuesta": "Era la tres.", "esperado": "B-103"}
+{"id": "cpu4/tormenta-perfecta:d87d3222", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["B-101", "B-102", "B-103"], "respuesta": "La correcta es la uno.", "esperado": "B-101"}
+{"id": "entrega2-ataque/ataque:460bfc2b", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["F-201A", "F-201B"], "respuesta": "Era el filtro B.", "esperado": "F-201B"}
+{"id": "entrega2-completa-v2/tormenta-perfecta:25c46310", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["B-101", "B-102", "B-103"], "respuesta": "Era la dos.", "esperado": "B-102"}
+{"id": "entrega2-completa-v5/tormenta-perfecta:baa67554", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["F-201A", "F-201B"], "respuesta": "La correcta es el filtro B.", "esperado": "F-201B"}
+{"id": "g1-tarea-estandar/fuga-sin-enlace:3b01de5b", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["B-101", "B-102", "B-103"], "respuesta": "La tres.", "esperado": "B-103"}
+{"id": "g1b-parser-cierre/fuga-sin-enlace:517977f4", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["B-101", "B-102", "B-103"], "respuesta": "La correcta es la tres.", "esperado": "B-103"}
+{"id": "g1c-parser-whisper/tormenta-perfecta:d1e88a8d", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["B-101", "B-102", "B-103"], "respuesta": "La dos.", "esperado": "B-102"}
+{"id": "josbert-rizzo-v2/fuga-sin-enlace:415bf39f", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["B-101", "B-102", "B-103"], "respuesta": "Ninguna de esas, era la tres.", "esperado": "B-103"}
+{"id": "josbert-rizzo-v2/martes-tranquilo:1e712022", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["F-201A", "F-201B"], "respuesta": "El filtro a.", "esperado": "F-201A"}
+{"id": "josbert-rizzo-v2/martes-tranquilo:3b94ba41", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["TK-301"], "respuesta": "Ninguna de esas, era el pulmón.", "esperado": "TK-301"}
+{"id": "josbert-rizzo-v2/martes-tranquilo:4283b703", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["B-101", "B-102", "B-103"], "respuesta": "Ninguna de esas, era la dos.", "esperado": "B-102"}
+{"id": "josbert-rizzo/martes-tranquilo:917a6002", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["F-201A", "F-201B"], "respuesta": "Era el filtro A.", "esperado": "F-201A"}
+{"id": "lote2-resto/sin-luz:bb39ba0a", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["F-201A", "F-201B"], "respuesta": "La correcta es el filtro A.", "esperado": "F-201A"}
+{"id": "lote3-completa/contratista:a3db3e6f", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["TK-301"], "respuesta": "La correcta es el pulmón.", "esperado": "TK-301"}
+{"id": "lote4b-completa/contratista:ce318496", "pregunta": "¿A cuál equipo te referís?", "candidatos": ["TK-301"], "respuesta": "Era el pulmón.", "esperado": "TK-301"}

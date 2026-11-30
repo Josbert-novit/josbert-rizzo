@@ -23,6 +23,8 @@ from dataclasses import dataclass
 
 from planta_contrato import EventoSistema, MensajeTablet, NotaRecorrida, Pantalla, TipoEvento
 
+from sistema.llm.traza import paso
+
 
 @dataclass
 class Deteccion:
@@ -87,12 +89,16 @@ def _normalizar(texto: str) -> str:
 
 
 def detectar(texto: str) -> Deteccion | None:
-    normalizado = _normalizar(texto)
-    for codigo, combinaciones in _PATRONES.items():
-        for fragmentos in combinaciones:
-            if all(re.search(fragmento, normalizado) for fragmento in fragmentos):
-                return Deteccion(codigo, _DESCRIPCIONES[codigo], _PROCEDIMIENTOS[codigo])
-    return None
+    # Regla en código (sin LLM): queda en la traza como paso sin modelo, costo 0.
+    with paso("alerta", "detectar_seguridad") as p:
+        normalizado = _normalizar(texto)
+        for codigo, combinaciones in _PATRONES.items():
+            for fragmentos in combinaciones:
+                if all(re.search(fragmento, normalizado) for fragmento in fragmentos):
+                    p.resultado = codigo
+                    return Deteccion(codigo, _DESCRIPCIONES[codigo], _PROCEDIMIENTOS[codigo])
+        p.resultado = "sin alerta"
+        return None
 
 
 def construir_evento(deteccion: Deteccion, nota: NotaRecorrida) -> EventoSistema:

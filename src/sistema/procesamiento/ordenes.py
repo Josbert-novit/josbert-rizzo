@@ -13,7 +13,9 @@ from planta_contrato import EstadoOrden, EventoSistema, OrdenSistema, Repuesto
 from sistema.integraciones import materiales
 from sistema.integraciones.planta_http import PlantaHTTP
 from sistema.llm.analisis import Analizador
+from sistema.llm import traza
 from sistema.llm.control import ConsumoTokens, PresupuestoAgotado, verificar_presupuesto
+from sistema.llm.router import crear_analizador
 from sistema.procesamiento.reglas_aprobacion import (
     evaluar_reglas,
     hay_reserva_disponible,
@@ -231,7 +233,13 @@ def sumar_evento(orden: OrdenSistema, evento_id: str) -> OrdenSistema:
     return orden.model_copy(update={"evento_ids": [*orden.evento_ids, evento_id]})
 
 
-def procesar_evento_escalado(
+def procesar_evento_escalado(evento: EventoSistema, *args, **kwargs) -> OrdenSistema | None:
+    """Fase 16: los pasos del análisis (LLM, revisor, tools, reglas) heredan orden y evento."""
+    with traza.contexto(orden_id=f"ORD-{evento.id}", evento_id=evento.id):
+        return _procesar_evento_escalado(evento, *args, **kwargs)
+
+
+def _procesar_evento_escalado(
     evento: EventoSistema,
     http: PlantaHTTP,
     embeddings,
@@ -243,6 +251,8 @@ def procesar_evento_escalado(
     almacen: str = "yacimiento",
     siempre_pendiente: frozenset[str] = frozenset(),
     consumo: ConsumoTokens | None = None,
+    encolar_escalamiento=None,
+    propagar_error_de_analisis: bool = False,
 ) -> OrdenSistema | None:
     """`None`: el análisis determinó que este evento no genera orden (p. ej. F10, un sensor con
     deriva — 10.3), no es un error."""
@@ -255,25 +265,32 @@ def procesar_evento_escalado(
     def buscar_citas(pregunta: str, k: int = 5, equipo: str | None = None):
         return buscar_fragmentos(embeddings, pregunta, k=k, equipo=equipo)
 
-    analizador = analizador or Analizador(http, traductor, buscar_citas)
+    # Fase 17: por defecto el análisis lo hace el router (local primero, nube si el revisor rechaza).
+    analizador = analizador or crear_analizador(http, traductor, buscar_citas, encolar_escalamiento)
 
     diagnostico = None
     motivos_revision: list[str] = []
-    for _ in range(MAX_REINTENTOS_ANALISIS + 1):
+    for intento in range(MAX_REINTENTOS_ANALISIS + 1):
         try:
             verificar_presupuesto(consumo)
         except PresupuestoAgotado as e:
             return _orden_de_inspeccion(evento, orden_id, f"presupuesto de análisis agotado: {e}")
 
         try:
-            propuesta = analizador.analizar(evento, consumo=consumo)
+            if getattr(analizador, "acepta_intento", False):
+                propuesta = analizador.analizar(evento, consumo=consumo, intento=intento)
+            else:
+                propuesta = analizador.analizar(evento, consumo=consumo)
         except Exception as e:  # noqa: BLE001 — timeout, JSON cortado por num_predict, Ollama caído
             # Hallazgo H7 (Fase 15): antes una excepción acá dejaba el evento SIN orden (D1/D2 sin
             # datos). Una inspección con motivo explícito es la respuesta segura que la rúbrica
             # acepta cuando la evidencia no alcanza (`tareas_de_inspeccion: [I-VIB, I-VAL]`), y
             # sigue sin aprobarse sola: queda `PendienteAprobacion`.
+            if propagar_error_de_analisis:
+                raise  # el consumidor de la cola de salida reintenta; no se convierte en una inspección
+            detalle = f" tras el rechazo del revisor ({'; '.join(motivos_revision)})" if motivos_revision else ""
             return _orden_de_inspeccion(
-                evento, orden_id, f"el análisis automático no terminó ({type(e).__name__}): inspeccionar"
+                evento, orden_id, f"el análisis automático no terminó ({type(e).__name__}{detalle}): inspeccionar"
             )
         if propuesta.borrador is None:
             return None

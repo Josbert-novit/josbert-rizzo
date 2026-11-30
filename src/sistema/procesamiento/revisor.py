@@ -20,6 +20,7 @@ from __future__ import annotations
 import re
 from typing import Protocol
 
+from sistema.llm.traza import paso
 from sistema.llm.analisis import BorradorOrden, Diagnostico
 
 # Tareas que siempre son un resultado seguro (evidencia insuficiente -> inspección, 10.3): no
@@ -58,6 +59,17 @@ def _tarea_respaldada_por_evidencia(nombre_tarea: str, evidencia_texto: str) -> 
 
 
 def revisar_borrador(
+    diagnostico: Diagnostico, catalogo: CatalogoMateriales, citas_vigentes: set[str],
+) -> list[str]:
+    """Validador en código que NO conoce la respuesta correcta (Entrega 3): su veredicto es lo que
+    el router usa para decidir si escala el análisis a un modelo más grande. Queda en la traza."""
+    with paso("analisis", "revisor") as p:
+        motivos = _revisar_borrador(diagnostico, catalogo, citas_vigentes)
+        p.resultado = "valido" if not motivos else "rechazado: " + "; ".join(motivos)[:400]
+        return motivos
+
+
+def _revisar_borrador(
     diagnostico: Diagnostico, catalogo: CatalogoMateriales, citas_vigentes: set[str],
 ) -> list[str]:
     """`citas_vigentes`: el conjunto de ids de cita (`[DOC §N]`) que una búsqueda real contra el

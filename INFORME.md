@@ -338,3 +338,183 @@ En `lote9` la orden T-F-CAR del F-201B salió `PendienteAprobacion` a las 12:26 
 yacimiento tiene 40 FC-CART-10 y la orden pide 48. El corte de luz es a las 15:30. Después del
 corte, la orden volvió con el mismo id y el mismo estado: el agente escaló de nuevo con el mismo
 id del día y no se duplicó. `verificar_entrega2.py`: 32/32. 510 tests.
+
+
+---
+
+# Informe — modelos, planta o nube, sin enlace y costos (Entrega 3)
+
+Todo lo que sigue sale de mediciones reproducibles: `python -m evaluacion.matriz informe`
+(tabla completa en [evaluacion/resultados/matriz.md](evaluacion/resultados/matriz.md) y `matriz.csv`),
+`evaluacion/costos.py`, `evaluacion/medir_recursos.py` y la corrida `entrega3-v2` del corrector.
+
+## Modelos, versiones y configuración
+
+Fijados en [src/sistema/datos/modelos.yaml](src/sistema/datos/modelos.yaml) (nada de esto está escrito
+en el código de los módulos). La lista es la de las demos de la cátedra (Clase 7 y 8 de
+`NovitSoftware/academia2026-ejemplos`); si la cátedra publica otra lista oficial se cambia ese archivo
+y se vuelve a correr la matriz.
+
+| Perfil | Modelo (tag) | Dónde | Params / cuant. | Contexto · temp. · tope de salida | Precio de lista USD/M (ent./sal.) | Estado |
+|---|---|---|---|---|---|---|
+| qwen2.5-1.5b | `qwen2.5:1.5b` | PC de planta (Ollama) | 1.5 B · Q4 | 4096 · 0 · 450 | 1.5 amortizado | **elegido** (respaldo local) |
+| qwen3.5-2b / 4b / 9b | `qwen3.5:2b` `:4b` `:9b` | Ollama | 2 / 4 / 9 B · Q4 | 4096 · 0 · 450 | 1.5 | medido (9b: no entra, ver abajo) |
+| ministral-3-3b | `ministral-3:3b` | Ollama | 3 B · Q4 | 4096 · 0 · 450 | 1.5 | medido |
+| gemma4-e2b | `gemma4:e2b` | Ollama | ~2 B · Q4 | 4096 · 0 · 450 | 1.5 | medido |
+| nemotron-bolt-e4b | `nvidia/nemotron-3.5-bolt-e4b` | NVIDIA NIM | — | 32 k · 0 · 600 | 0.15 / 0.6 | medido |
+| **nemotron-lightning-30b** | `nvidia/nemotron-3.5-lightning-30b-a3b` | NVIDIA NIM | 30 B (3 B activos) | 32 k · 0 · 1500 | 1.0 / 4.0 | **elegido** (análisis escalado) |
+| nemotron-ultra-550b | `nvidia/nemotron-3-ultra-550b-a55b` | NVIDIA NIM | 550 B | 32 k · 0 · 600 | 3.0 / 15.0 | no medido (costo/latencia sin beneficio medible) |
+| nemotron-vl | `nvidia/nemotron-3.5-super-vl-120b-a12b` | NVIDIA NIM | 120 B (12 B activos) | 32 k · 0 · 400 | 1.0 / 4.0 | **elegido** (visión) |
+| Whisper | `faster-whisper small` int8 | PC de planta | — | beam y VAD de `config` | local | **elegido** (único modelo de audio) |
+| bge-m3 | `bge-m3` | Ollama | — | — | local | **elegido** (embeddings del RAG) |
+
+`qwen3.5:9b` pesa 6.6 GB en disco: supera los 6 GB del contenedor de Ollama (el presupuesto de 8 GB
+son 2 GB del agente + 6 GB de Ollama) aun sin KV cache, y la estimación params × bits ÷ 8 + KV cache
+da lo mismo. Se descargó y se descartó por requisito duro, no se corrió.
+
+Memoria medida de los locales (`ollama ps`, contexto 4096): `gemma4:e2b` 1.08 GB, `qwen2.5:1.5b`
+1.17 GB, `qwen3.5:2b` 2.37 GB, `ministral-3:3b` 2.73 GB, `qwen3.5:4b` 3.15 GB.
+
+## Matriz de capacidades (medida)
+
+25 casos por tarea (21 en cierre, 22 en respuestas), de la verdad de campo de las corridas del
+corrector. Locales en CPU, 4 hilos, sin GPU. Acierto contra lo que dijo realmente el operador.
+
+| Tarea | Sin modelo (regla/parser) | Mejor local | Mejor nube | Decisión |
+|---|---|---|---|---|
+| Alerta de seguridad | **100 %**, 0.0 s | 100 % (`qwen2.5:1.5b`, `ministral-3:3b`, `gemma4:e2b`), 4–6 s | 100 % (`bolt`), 2 s | **Regla.** Un LLM empata en acierto y tarda segundos donde la consigna da 30 s; además `qwen3.5:2b` (24 %) y `lightning` (28 %) la fallan. |
+| Extracción del parte | **88 %** (24/25 los resuelve el parser sin LLM) | 60 % (`gemma4:e2b`, `ministral-3:3b`), 11–14 s | 60 % (`lightning`), 2 s | **Parser primero**; el LLM local es respaldo (ninguno llega al 85 %). |
+| Interpretación de respuestas | **100 %** | 95 % (`qwen2.5:1.5b`, `qwen3.5:2b`) | 100 % (`bolt`, `lightning`) | **Regla** (`planta_kit.respuestas`). |
+| Cierre (tareas, repuestos, horas) | **100 %** | 57 % (`qwen3.5:4b`, 24 s) | 76 % (`lightning`) | **Parser** del cierre; el LLM no pasa el 85 % ni con catálogo en el prompt. |
+| Transcripción | — | Whisper small int8 (mediciones de `evaluar_whisper.py`, Lote 6) | — | Local: no hay otro modelo de audio en la lista. |
+| Análisis de la orden | — | `qwen2.5:1.5b` | `lightning` | **Cascada**: local; si el revisor rechaza → nube (ver router). |
+| Visión de fotos | — | `qwen3.5:4b` (entiende imágenes; apagado) | `nemotron-vl` | **Nube**; sin enlace queda en cola. El fallback local queda apagado hasta medir su acierto con fotos. |
+
+Qué dice la matriz, sin maquillar:
+
+1. **Las reglas ganan donde pueden.** Resuelven en milisegundos, cuestan 0 y aciertan igual o más que
+   cualquier modelo medido. Por eso alerta, respuestas del operador y cierre no pasan por el router.
+2. **El LLM local solo es respaldo.** En extracción el mejor llega a 60 %; es justo lo que se usa
+   cuando el parser no entiende una nota con número (12 % de los casos).
+3. **Más grande no es mejor ni más barato.** `qwen3.5:4b` es el más lento (p95 64 s en extracción, 6 tok/s)
+   y no gana en acierto a `gemma4:e2b` (17 s, 17 tok/s). En nube, `lightning` falló alerta (28 %) y `bolt`
+   (el económico) la clavó (100 %): el precio no predice la calidad de una tarea.
+4. **Corrección a mitad de camino.** La primera medición de cierre dio 0 % en todos los modelos porque el
+   prompt no incluía el catálogo de códigos; era un defecto de la prueba. Con el catálogo la nube llegó a 76 %.
+   Se informa porque cambia la conclusión: sin catálogo el LLM ni siquiera puede nombrar los códigos.
+
+### Descarte por tarea
+
+Requisitos duros (JSON válido ≥ 95 %, entra en RAM) → umbral de acierto (alerta 99 %, respuestas 95 %,
+extracción y cierre 85 %) → latencia (p95) → el más barato. Resultado completo en `matriz.md`. Ningún
+modelo pasa el umbral de extracción ni de cierre; en alerta y respuestas pasan varios, pero la fila
+"sin modelo" cumple los mismos umbrales a costo y latencia ~0, así que gana.
+
+### Cinco estrategias de router sobre los mismos casos
+
+Chico = `qwen2.5:1.5b`, grande = `nemotron-lightning-30b`. Costo por resolución = (gasto en modelos +
+no resueltas × USD 0.02 de derivar a una persona) ÷ resueltas.
+
+| Extracción (25) | Resueltas | Escal. | Gasto ref. USD | Costo/resolución USD |
+|---|---|---|---|---|
+| siempre chico (local) | 10 | 0 | 0.0185 | 0.0319 |
+| siempre grande (nube) | 15 | 0 | 0.0185 | 0.0146 |
+| solo reglas | 22 | 0 | 0 | 0.0027 |
+| cascada chico → grande | 10 | 0 | 0.0185 | 0.0319 |
+| **reglas + cascada** | 22 | 0 | 0.0021 | 0.0028 |
+
+| Cierre (21) | Resueltas | Gasto ref. USD | Costo/resolución USD |
+|---|---|---|---|
+| siempre chico | 0 | 0.027 | 0.447 |
+| siempre grande | 16 | 0.019 | 0.0075 |
+| solo reglas | 21 | 0 | 0 |
+| **reglas + cascada** | 21 | 0 | 0 |
+
+Hallazgo honesto sobre la cascada: **en extracción no escaló nunca (0 escalamientos)** porque el validador en
+código (JSON válido, filas con tag) aprueba salidas que son incorrectas; el LLM chico se equivoca "con
+buena forma". Un validador que no conoce la respuesta correcta solo atrapa errores de forma. Para el análisis
+de órdenes el validador es más fuerte (el revisor chequea citas vigentes, repuestos del catálogo y respaldo
+en la evidencia), y ahí sí escala. La conclusión que se implementó: **reglas + cascada**, con la cascada
+gobernada por el revisor en el análisis.
+
+## Qué corre en la PC de planta y qué en la nube
+
+Ver el README. En una línea: todo lo que puntúa en tiempo real o protege personas (Whisper, parser,
+alerta, diálogo con la tablet, reglas de aprobación, orden inmediata) corre en la PC de planta y no usa la
+red; la nube solo entra para lo que no cabe o no gana en 4 CPU / 8 GB sin GPU (visión y el análisis
+escalado) y siempre con una salida local o una cola.
+
+## Mediciones en 4 CPU / 8 GB, sin GPU
+
+Corrida `entrega3-v2` (3 escenarios, valores por defecto del corrector), muestreo cada 5 s de `docker stats`:
+
+| Servicio | Límite | CPU % prom / pico | RAM MiB prom / pico |
+|---|---|---|---|
+| agente | 2.5 CPU / 2 GiB | 45 / 250 | 814 / 966 |
+| ollama | 1.5 CPU / 6 GiB | 70 / 176 | 2597 / 2961 |
+| postgres | — | 10 / 117 | 66 / 86 |
+| central | — | 1 / 74 | 47 / 48 |
+
+Pico de RAM del sistema (agente + ollama + postgres + central): **≈ 4.1 GiB de 8**. Arranque completo (línea `arranque completo` del log del agente en los 3 escenarios): 16.0, 12.9 y 11.1 s, y 36.5 s en el último arranque registrado (probablemente el reinicio tras el corte de luz de `sin-luz`; no lo verifiqué por separado). Tokens/s y latencia por modelo local (CPU, 4 hilos): columna `tok/s` y `p50/p95` de la
+matriz (p. ej. `qwen2.5:1.5b` 21 tok/s y 7.4 s por extracción; `gemma4:e2b` 17 tok/s y 11.4 s).
+Latencia por nota de la corrida del corrector: `python -m evaluacion.latencias entrega3-v2`.
+
+## Costos
+
+Precios de lista de referencia de la cátedra; **costo real de esta entrega: USD 0** (Ollama local + NVIDIA NIM
+free tier). Salen de `costo_ref_usd` de la traza (`GET /api/costos/resumen`) y de `evaluacion/costos.py`.
+
+Costo por llamada medido (tokens reales de la matriz, USD de referencia): extracción de respaldo ≈ 0.00073
+(local) · alerta por LLM 0.0002 (no se usa) · cierre por LLM ≈ 0.0009–0.0013 (no se usa).
+
+**Presupuesto para 1.000 notas** (supuestos explícitos: 12 % de las notas llegan al LLM de respaldo, medido
+en la matriz; 0.15 órdenes por nota; análisis ≈ 2.500 tokens de entrada y 400 de salida; 30 % de los
+análisis escalan a la nube; 0.15 fotos por nota; visión ≈ 0.001 USD por foto):
+
+| Concepto | USD referencia |
+|---|---|
+| Notas: 120 extracciones de respaldo × 0.00073 | 0.09 |
+| Análisis local de 150 órdenes × 0.0044 | 0.65 |
+| Escalamiento a nube de 45 análisis × 0.0041 | 0.18 |
+| Visión de 150 fotos × 0.001 | 0.15 |
+| **Total** | **≈ 1.07** (real: 0) |
+
+A esta escala el costo es despreciable; lo que compra el router es independencia del enlace y latencia, no ahorro.
+
+**Caching y reducción de contexto.** (1) Caché de respuestas de nube por hash (modelo + mensajes
+filtrados + esquema) en `MEDIA_DIR/cache_llm`: una repetición o un reintento de la cola no se vuelve a
+pagar (test `test_cache_de_respuestas…`). (2) Prefijo estable arriba (`ANALISIS_PREFIJO_ESTABLE=1`): hints y
+documentos primero, lo variable al final; **apagado por defecto** porque cambia el prompt que midió el
+corrector y no pude medir su efecto en la nube dentro del plazo. (3) El costo de referencia usa el prefijo
+en caché al 10 %. (4) Topes que ya existían: 5 lecturas del historiador, tope de caracteres de citas
+(`RAG_MAX_CARACTERES_CONTEXTO`), `num_predict` por llamada.
+
+**Degradación controlada.** Sin `NVIDIA_API_KEY`, sin enlace, o con `ROUTER_NUBE=0`, el sistema sigue:
+parte y alerta salen igual; el análisis cae al modelo local; la visión y el análisis diferido esperan en
+`cola_salida` (solo se encolan si la clave existe, para no dejar pendientes eternos). Tests:
+`tests/test_degradacion.py`. 429 con `Retry-After` se espera (tope 10 s) y si no alcanza se cae al local.
+
+**Punto de equilibrio, equipo propio vs. API.** Un equipo propio equivalente (≈ USD 1.500 en 36 meses +
+energía ≈ USD 10/mes) cuesta ≈ **USD 52 por mes** fijos. A USD 1.07 por 1.000 notas, la API recién empata
+con ≈ **48.000 notas por mes**. Una planta como esta genera una fracción mínima de ese volumen, por lo que
+por costo la API ganaría; se corre local porque lo exige la consigna (operar sin enlace, latencia de la alerta
+y de los datos de la planta), no por ahorro.
+
+## Registro de decisiones y operación sin enlace
+
+`GET /api/traza?nota_id=&orden_id=&tarea=&desde=` devuelve cada paso: modelo, dónde corrió, tool y
+argumentos, tokens, costo real y de referencia, ms, resultado o error. Incluye las decisiones del router
+(regla que decidió y motivo) y qué datos se taparon antes de salir a la nube. Cola de salida: en
+`tormenta-perfecta` `pendientes_sincronizar` llegó a 3 durante el corte y volvió a 0; en `fuga-sin-enlace` y
+`sin-luz` llegó a 1 y volvió a 0 (E1, E2 y E3 al 100 % en `entrega3-v1` y `entrega3-v2`).
+
+## Límites conocidos
+
+- El análisis en nube fallaba por JSON cortado (`num_predict` 600) en `entrega3-v1`; se subió a 1500 y se verificó con una llamada real a Nemotron lightning (devolvió un `Diagnostico` válido con 3 causas y tareas `I-VAL`/`I-VIB`). No se vio el análisis diferido de punta a punta dentro del corrector: en `entrega3-v2` la cola solo se ejercitó con fotos. La ruta está cubierta por tests.
+- La matriz mide 4 tareas con LLM sobre 21–25 casos cada una: sirve para decidir, no para intervalos de
+  confianza. Alerta tiene solo 2 casos positivos en las corridas disponibles.
+- Análisis de órdenes y visión no se midieron en la matriz (necesitan la planta viva); sus tokens y costos
+  salen de la traza en producción. El fallback local de visión queda apagado.
+- La captura de la traza de `entrega3-v2` es del último escenario (`sin-luz`): 9 notas y 1 orden.
+- Las mediciones de latencia local son del Ollama del host forzado a 4 hilos y sin GPU, no del contenedor
+  con límite de CPU; la RAM y el comportamiento bajo límites vienen de la corrida del corrector.

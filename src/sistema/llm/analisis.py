@@ -214,10 +214,11 @@ def armar_contexto(
     codigo_falla: str | None,
 ) -> str:
     partes = [f"Evento ({evento.tipo.value}, equipo={evento.equipo}): {evento.resumen}"]
+    estables: list[str] = []  # lo que se repite entre eventos del mismo tipo: va primero si el prefijo es estable
     if codigo_falla:
         partes.append(f"Código de falla detectado: {codigo_falla}")
         if codigo_falla in HINTS_POR_FALLA:
-            partes.append(f"Hint: {HINTS_POR_FALLA[codigo_falla]}")
+            estables.append(f"Hint: {HINTS_POR_FALLA[codigo_falla]}")
 
     if evento.nota_ids:
         parte = cargar_parte(evento.nota_ids[0])
@@ -244,7 +245,7 @@ def armar_contexto(
             config.rag_max_caracteres_contexto,
         )
         if fragmentos:
-            partes.extend(["<documentos>", *fragmentos, "</documentos>"])
+            estables.extend(["<documentos>", *fragmentos, "</documentos>"])
 
         try:
             ordenes_previas = http.historial_ordenes(equipo=evento.equipo)
@@ -309,10 +310,7 @@ class Analizador:
         contexto = armar_contexto(evento, self._http, self._traductor, self._buscar_citas, codigo_falla)
         chat = self._cargar_chat()
         mensajes = [("system", PROMPT_SISTEMA), ("human", contexto)]
-        if consumo is None:
-            resultado = chat.invoke(mensajes)
-        else:
-            resultado = chat.invoke(mensajes, config=config_de_callback(consumo))
+        resultado = chat.invoke(mensajes, config=config_de_callback(consumo or ConsumoTokens(), "analisis", config.llm_modelo_extraccion))
         # Pisa lo que haya puesto el LLM en `evidencia_texto` (si puso algo) con el contexto real
         # — ese campo tiene que ser confiable para el chequeo del revisor, no autoinformado.
         return resultado.model_copy(update={"evidencia_texto": contexto})

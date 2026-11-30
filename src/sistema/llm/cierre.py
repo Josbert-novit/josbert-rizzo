@@ -68,10 +68,7 @@ class ExtractorCierre:
             return CierreExtraido()
         chat = self._cargar_chat()
         mensajes = [("system", PROMPT_SISTEMA), ("human", texto)]
-        if consumo is None:
-            cierre = chat.invoke(mensajes)
-        else:
-            cierre = chat.invoke(mensajes, config=config_de_callback(consumo))
+        cierre = chat.invoke(mensajes, config=config_de_callback(consumo or ConsumoTokens(), "cierre", config.llm_modelo_extraccion))
         if not cierre.resultado_prueba:
             respaldo = resultado_prueba_del_texto(texto)
             if respaldo:

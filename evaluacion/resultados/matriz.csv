@@ -1,0 +1,28 @@
+tarea,modelo,donde,n,acierto,json_ok,valida,p50_s,p95_s,tok_s,tok_in,tok_out,usd_ref_1000,ram_gb,entra_4cpu_8gb
+extraccion,qwen2.5-1.5b,local,25,0.4,1.0,1.0,7.41,12.43,21.3,387,105,0.7387,1.17,sí
+extraccion,qwen3.5-2b,local,25,0.28,1.0,1.0,18.76,41.63,10.3,365,126,0.7363,2.37,sí
+extraccion,qwen3.5-4b,local,25,0.52,1.0,1.0,32.94,64.38,6.1,365,119,0.7258,3.15,sí
+extraccion,ministral-3-3b,local,25,0.6,1.0,1.0,13.6,26.48,10.0,356,128,0.7252,2.73,sí
+extraccion,gemma4-e2b,local,25,0.6,1.0,1.0,11.41,17.01,17.0,358,127,0.728,1.08,sí
+extraccion,nemotron-bolt-e4b,nube,25,0.52,1.0,0.96,2.23,2.96,0,358,84,0.1043,,sí (nube)
+extraccion,nemotron-lightning-30b,nube,25,0.6,1.0,1.0,2.01,2.82,0,366,93,0.7382,,sí (nube)
+alerta,qwen2.5-1.5b,local,25,1.0,1.0,1.0,3.9,4.35,16.1,162,10,0.2576,1.17,sí
+alerta,qwen3.5-2b,local,25,0.24,1.0,1.0,9.1,10.62,7.3,145,13,0.2363,2.37,sí
+alerta,qwen3.5-4b,local,25,0.96,1.0,1.0,12.1,15.2,4.7,145,14,0.2378,3.15,sí
+alerta,ministral-3-3b,local,25,1.0,1.0,1.0,5.2,5.97,7.8,140,11,0.2261,2.73,sí
+alerta,gemma4-e2b,local,25,1.0,1.0,1.0,4.66,5.95,8.9,139,8,0.2204,1.08,sí
+alerta,nemotron-bolt-e4b,nube,25,1.0,1.0,1.0,1.64,1.98,0,139,9,0.0262,,sí (nube)
+alerta,nemotron-lightning-30b,nube,25,0.28,1.0,1.0,1.45,2.34,0,150,8,0.1819,,sí (nube)
+respuestas,qwen2.5-1.5b,local,22,0.955,1.0,1.0,3.65,4.22,20.1,120,14,0.2017,1.17,sí
+respuestas,qwen3.5-2b,local,22,0.955,1.0,0.955,7.18,7.98,9.7,116,16,0.1985,2.37,sí
+respuestas,qwen3.5-4b,local,22,0.909,1.0,0.909,8.99,11.63,6.5,116,17,0.2,3.15,sí
+respuestas,ministral-3-3b,local,22,0.909,1.0,0.909,4.88,5.14,10.6,106,14,0.1807,2.73,sí
+respuestas,gemma4-e2b,local,22,0.909,1.0,0.909,4.81,5.95,9.6,110,14,0.1857,1.08,sí
+respuestas,nemotron-bolt-e4b,nube,22,1.0,1.0,1.0,1.34,1.57,0,110,13,0.0246,,sí (nube)
+respuestas,nemotron-lightning-30b,nube,22,1.0,1.0,1.0,1.23,1.55,0,116,12,0.166,,sí (nube)
+cierre,qwen2.5-1.5b,local,21,0.0,1.0,1.0,10.37,18.01,21.6,680,184,1.295,1.17,sí
+cierre,qwen3.5-4b,local,21,0.571,1.0,1.0,23.97,28.21,8.3,636,88,1.0858,3.15,sí
+cierre,ministral-3-3b,local,21,0.381,1.0,1.0,11.33,13.07,9.5,643,66,1.0636,2.73,sí
+cierre,gemma4-e2b,local,21,0.381,1.0,1.0,7.44,9.24,16.5,644,73,1.0761,1.08,sí
+cierre,nemotron-bolt-e4b,nube,21,0.476,1.0,1.0,1.84,2.09,0,644,52,0.128,,sí (nube)
+cierre,nemotron-lightning-30b,nube,21,0.762,1.0,1.0,1.61,4.1,0,653,66,0.9186,,sí (nube)

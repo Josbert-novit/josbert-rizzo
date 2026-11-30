@@ -86,19 +86,60 @@ class ConsumoTokens:
 
 
 class _CallbackConsumo(BaseCallbackHandler):
-    def __init__(self, consumo: ConsumoTokens) -> None:
+    """Cuenta tokens en `ConsumoTokens` y, si se le dice la tarea, deja un paso en la traza
+    (Entrega 3, Fase 16): modelo, tokens reales de Ollama, ms y error si lo hubo."""
+
+    def __init__(self, consumo: ConsumoTokens, tarea: str | None = None, modelo: str | None = None,
+                 donde: str = "local") -> None:
         self._consumo = consumo
+        self._tarea, self._modelo, self._donde = tarea, modelo, donde
+        self._inicio: float | None = None
+
+    def on_llm_start(self, *args, **kwargs) -> None:
+        self._inicio = time.perf_counter()
+
+    on_chat_model_start = on_llm_start
+
+    def _emitir(self, prompt: int, respuesta: int, error: str | None, tiempos: dict | None = None) -> None:
+        if not self._tarea:
+            return
+        from sistema.llm import traza
+
+        p = traza.Paso(tarea=self._tarea, paso="llm", modelo=self._modelo, donde=self._donde)
+        ctx = traza._contexto.get()
+        p.nota_id, p.orden_id, p.evento_id = ctx.get("nota_id"), ctx.get("orden_id"), ctx.get("evento_id")
+        p.tokens(prompt, respuesta)
+        p.error = error
+        p.args = tiempos or None  # prompt_eval_ms / eval_ms de Ollama: salen los tokens/s de lectura y generación
+        p.resultado = "error" if error else "ok"
+        p.ms = (time.perf_counter() - self._inicio) * 1000 if self._inicio else 0.0
+        traza.registrar(p)
 
     def on_llm_end(self, response, **kwargs) -> None:
+        prompt_total = resp_total = 0
+        tiempos: dict = {}
         for generations in response.generations:
             for g in generations:
                 info = getattr(g, "generation_info", None) or {}
-                self._consumo.registrar(info.get("prompt_eval_count", 0) or 0, info.get("eval_count", 0) or 0)
+                pe, ev = info.get("prompt_eval_count", 0) or 0, info.get("eval_count", 0) or 0
+                for clave, destino in (("prompt_eval_duration", "prompt_eval_ms"), ("eval_duration", "eval_ms"),
+                                       ("load_duration", "carga_ms")):
+                    if info.get(clave):  # Ollama informa nanosegundos
+                        tiempos[destino] = tiempos.get(destino, 0.0) + info[clave] / 1e6
+                self._consumo.registrar(pe, ev)
+                prompt_total += pe
+                resp_total += ev
+        self._emitir(prompt_total, resp_total, None, tiempos)
+
+    def on_llm_error(self, error, **kwargs) -> None:
+        self._emitir(0, 0, f"{type(error).__name__}: {error}"[:500])
 
 
-def config_de_callback(consumo: ConsumoTokens) -> dict:
-    """`config=` para pasarle a `Runnable.invoke(...)` y que registre el consumo de esta llamada."""
-    return {"callbacks": [_CallbackConsumo(consumo)]}
+def config_de_callback(consumo: ConsumoTokens, tarea: str | None = None, modelo: str | None = None,
+                       donde: str = "local") -> dict:
+    """`config=` para pasarle a `Runnable.invoke(...)` y que registre el consumo de esta llamada.
+    Con `tarea`/`modelo` además deja el paso en la traza persistida."""
+    return {"callbacks": [_CallbackConsumo(consumo, tarea, modelo, donde)]}
 
 
 def verificar_presupuesto(consumo: ConsumoTokens) -> None:

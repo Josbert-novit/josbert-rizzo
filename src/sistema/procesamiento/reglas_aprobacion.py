@@ -16,6 +16,8 @@ from typing import Protocol
 
 from planta_contrato import OrdenSistema
 
+from sistema.llm.traza import paso
+
 
 class CatalogoMateriales(Protocol):
     """Lo mínimo que `evaluar_reglas` necesita de `integraciones/materiales.py` — como
@@ -48,6 +50,27 @@ def hay_reserva_disponible(equipo: str, http) -> bool:
 
 
 def evaluar_reglas(
+    borrador: OrdenSistema,
+    catalogo: CatalogoMateriales,
+    disponibilidad_reserva: bool,
+    danio_estructural: bool = False,
+    *,
+    costo_max_usd: float = 2500,
+    almacen: str = "yacimiento",
+    siempre_pendiente: frozenset[str] = frozenset(),
+) -> list[str]:
+    # Único lugar que decide el estado de una orden (nunca el LLM): los motivos quedan en la traza.
+    with paso("reglas", "evaluar_reglas", args={"orden": borrador.id, "equipo": borrador.equipo}) as p:
+        motivos = _evaluar_reglas(
+            borrador, catalogo, disponibilidad_reserva, danio_estructural,
+            costo_max_usd=costo_max_usd, almacen=almacen, siempre_pendiente=siempre_pendiente,
+        )
+        p.orden_id = borrador.id
+        p.resultado = "aprobable" if not motivos else "requiere humano: " + "; ".join(motivos)[:400]
+        return motivos
+
+
+def _evaluar_reglas(
     borrador: OrdenSistema,
     catalogo: CatalogoMateriales,
     disponibilidad_reserva: bool,
