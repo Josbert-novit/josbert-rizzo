@@ -35,13 +35,14 @@ def test_extraer_con_texto_delega_al_chat():
     assert mensajes[1] == ("human", "la dos en ciento doce")
 
 
-def test_extraer_sin_consumo_no_pasa_callbacks():
+def test_extraer_sin_consumo_igual_pasa_el_callback_de_traza():
+    # Entrega 3 (Fase 16): toda llamada al LLM deja su paso en la traza, haya o no consumo de nota.
     chat = ChatFalso(FilasExtraidas(filas=[]))
     extractor = Extractor(chat=chat)
 
     extractor.extraer("la dos en ciento doce")
 
-    assert chat.configs == [None]
+    assert len(chat.configs) == 1 and len(chat.configs[0]["callbacks"]) == 1
 
 
 def test_extraer_con_consumo_pasa_callback_de_registro():

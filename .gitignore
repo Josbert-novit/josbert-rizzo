@@ -13,3 +13,7 @@ build/
 
 # datos locales descargados de la planta (audio/fotos), no versionar
 datos_local/
+
+# Entrega 3: cachés y logs de la matriz (se regeneran con evaluacion/matriz.py)
+evaluacion/resultados/cache/
+evaluacion/resultados/*.log

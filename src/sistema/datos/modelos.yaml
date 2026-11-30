@@ -1,0 +1,165 @@
+# Perfiles de modelos y rutas del router (Entrega 3, Fase 17/19/20).
+#
+# La lista sale de las demos de la cátedra (NovitSoftware/academia2026-ejemplos, Clase 7 y 8:
+# `appsettings.json` de "Proveedores y modelos" y "Capability Matrix y routing"). Si la cátedra
+# publica una lista oficial distinta, se ajusta este archivo y se vuelve a correr
+# `evaluacion/matriz.py`: nada de los modelos está escrito en el código de los módulos.
+#
+# Precios: USD por millón de tokens (entrada / salida). Son los de LISTA de referencia que usan las
+# demos de la cátedra (económico 0.15/0.6, generalista 1.0/4.0, grande 3.0/15.0; local amortizado
+# 1.5/M). El costo REAL de esta entrega es USD 0: modelos locales en Ollama y NVIDIA NIM free tier.
+# `costo_ref_usd` de la traza se calcula con estos valores.
+#
+# `estado`: `elegido` = lo usa el router en producción; `medir` = solo para la matriz (Fase 19);
+# `descartado` = la matriz lo descartó (el motivo va en INFORME.md).
+
+perfiles:
+  # ------------------------------------------------------------------- locales (Ollama, 4 CPU / 8 GB)
+  qwen2.5-1.5b:
+    proveedor: ollama
+    modelo: "qwen2.5:1.5b"
+    donde: local
+    params_b: 1.5
+    bits: 4            # Q4_K_M
+    num_ctx: 4096
+    temperatura: 0
+    num_predict: 450
+    precio: [1.5, 1.5]
+    estado: elegido
+    nota: "modelo actual de extracción de respaldo, cierre y análisis (Entrega 1/2)"
+  qwen3.5-2b:
+    proveedor: ollama
+    modelo: "qwen3.5:2b"
+    donde: local
+    params_b: 2.0
+    bits: 4
+    num_ctx: 4096
+    temperatura: 0
+    num_predict: 450
+    precio: [1.5, 1.5]
+    estado: medir
+    nota: "perfil económico de las demos"
+  qwen3.5-4b:
+    proveedor: ollama
+    modelo: "qwen3.5:4b"
+    donde: local
+    params_b: 4.0
+    bits: 4
+    num_ctx: 4096
+    temperatura: 0
+    num_predict: 450
+    vision: true
+    precio: [1.5, 1.5]
+    estado: medir
+    nota: "perfil generalista de las demos; también entiende imágenes"
+  qwen3.5-9b:
+    proveedor: ollama
+    modelo: "qwen3.5:9b"
+    donde: local
+    params_b: 9.0
+    bits: 4
+    num_ctx: 4096
+    temperatura: 0
+    num_predict: 450
+    precio: [1.5, 1.5]
+    estado: medir
+    nota: "perfil grande sin clave: probablemente no entra junto al resto en 8 GB"
+  ministral-3-3b:
+    proveedor: ollama
+    modelo: "ministral-3:3b"
+    donde: local
+    params_b: 3.0
+    bits: 4
+    num_ctx: 4096
+    temperatura: 0
+    num_predict: 450
+    precio: [1.5, 1.5]
+    estado: medir
+    nota: "transformer clásico: reutiliza el prefijo en caché (demo de Clase 8)"
+  gemma4-e2b:
+    proveedor: ollama
+    modelo: "gemma4:e2b"
+    donde: local
+    params_b: 2.0
+    bits: 4
+    num_ctx: 4096
+    temperatura: 0
+    num_predict: 450
+    precio: [1.5, 1.5]
+    estado: medir
+
+  # ------------------------------------------------------------------- nube (NVIDIA NIM, OpenAI-compatible)
+  nemotron-bolt-e4b:
+    proveedor: nim
+    modelo: "nvidia/nemotron-3.5-bolt-e4b"
+    donde: nube
+    num_ctx: 32768
+    temperatura: 0
+    num_predict: 600
+    precio: [0.15, 0.6]
+    estado: medir
+    nota: "perfil económico de nube"
+  nemotron-lightning-30b:
+    proveedor: nim
+    modelo: "nvidia/nemotron-3.5-lightning-30b-a3b"
+    donde: nube
+    num_ctx: 32768
+    temperatura: 0
+    num_predict: 1500   # el Diagnostico completo con 600 se cortaba y el JSON llegaba incompleto (corrida entrega3-v1)
+    precio: [1.0, 4.0]
+    estado: elegido
+    nota: "perfil generalista de nube (análisis escalado)"
+  nemotron-ultra-550b:
+    proveedor: nim
+    modelo: "nvidia/nemotron-3-ultra-550b-a55b"
+    donde: nube
+    num_ctx: 32768
+    temperatura: 0
+    num_predict: 600
+    precio: [3.0, 15.0]
+    estado: medir
+    nota: "perfil grande de nube"
+  nemotron-vl:
+    proveedor: nim
+    modelo: "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    donde: nube
+    num_ctx: 32768
+    temperatura: 0
+    num_predict: 400
+    vision: true
+    precio: [1.0, 4.0]
+    estado: elegido
+    nota: "visión de fotos desde la Entrega 2 (precio de referencia: perfil generalista)"
+
+# Rutas por tarea. `reglas: true` = lo resuelve código sin modelo (alerta, parser del parte, parser
+# de respuestas y de cierre, reglas de aprobación); el modelo solo entra de respaldo.
+# `local` / `nube` / `fallback` apuntan a perfiles de arriba. `escalar_si_rechaza` = el validador en
+# código (revisor) rechazó la salida local → se prueba la nube una vez.
+rutas:
+  transcripcion:
+    reglas: false
+    local: whisper-small-int8      # faster-whisper (no es un LLM; no hay alternativa en la lista)
+  alerta:
+    reglas: true
+  extraccion:
+    reglas: true                   # parser determinístico primero
+    local: qwen2.5-1.5b            # respaldo cuando el parser no entiende la nota
+  respuestas:
+    reglas: true
+    local: qwen2.5-1.5b
+  analisis:
+    reglas: false
+    local: qwen2.5-1.5b
+    nube: nemotron-lightning-30b
+    escalar_si_rechaza: true
+    fallback: qwen2.5-1.5b
+  vision:
+    reglas: false
+    nube: nemotron-vl
+    # Sin enlace: foto encolada. El fallback local solo se activa si la matriz (Fase 19) muestra que
+    # acierta y entra en RAM junto al resto: por defecto apagado.
+    fallback: qwen3.5-4b
+    fallback_habilitado: false
+  cierre:
+    reglas: true
+    local: qwen2.5-1.5b

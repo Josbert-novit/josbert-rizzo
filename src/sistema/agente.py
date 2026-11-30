@@ -1,4 +1,5 @@
 import functools
+import json
 import logging
 import os
 import signal
@@ -26,6 +27,7 @@ from sistema.config import config
 from sistema.integraciones.enlace import enlace_arriba
 from sistema.integraciones.planta_http import PlantaHTTP
 from sistema.llm.cierre import ExtractorCierre
+from sistema.llm import traza
 from sistema.llm.control import ConsumoTokens, TrabajoUrgente, trabajo_urgente
 from sistema.llm.extraccion import Extractor
 from sistema.llm.ollama import (
@@ -35,9 +37,11 @@ from sistema.llm.ollama import (
     soltar_baja_prioridad,
 )
 from sistema.llm.transcripcion import Transcriptor
+from sistema.persistencia import cola_salida
 from sistema.persistencia import fotos as persistencia_fotos
 from sistema.persistencia import memoria
 from sistema.persistencia import ordenes as persistencia_ordenes
+from sistema.persistencia import traza as persistencia_traza
 from sistema.procesamiento.cierres import comparar_cierre_con_orden
 from sistema.procesamiento.colmatacion import Umbrales, detector_desde_planta
 from sistema.procesamiento.dialogo import (
@@ -47,7 +51,9 @@ from sistema.procesamiento.dialogo import (
     procesar_respuesta,
 )
 from sistema.procesamiento.eventos import DetectorSensores, eventos_del_parte
-from sistema.procesamiento.fotos import encolar_o_analizar, reconciliar_fotos_pendientes
+from sistema.llm.router import AnalizadorSoloNube
+from sistema.procesamiento.cola_salida import procesar as procesar_cola_salida
+from sistema.procesamiento.fotos import encolar_o_analizar, resolver_foto
 from sistema.procesamiento.interpretacion import configurar_parser
 from sistema.procesamiento.limites import CatalogoLimites
 from sistema.procesamiento.novedades import (
@@ -76,6 +82,7 @@ from sistema.procesamiento.seguridad import (
     construir_mensaje_tablet,
     detectar,
 )
+from sistema.rag.buscar import buscar as buscar_fragmentos
 from sistema.rag.embeddings import Embeddings
 from sistema.rag.esquema import conectar as conectar_rag
 from sistema.rag.esquema import crear_esquema
@@ -431,6 +438,12 @@ def _escalar_novedades_dichas(client: mqtt.Client, nota: NotaRecorrida, texto: s
 @_urgente
 @_de_nota
 def _procesar_nota(client: mqtt.Client, nota: NotaRecorrida, recibida: float) -> None:
+    # Fase 16: todo paso que ocurra adentro (Whisper, alerta, parser, LLM) hereda el id de la nota.
+    with traza.contexto(nota_id=nota.id):
+        _procesar_nota_traza(client, nota, recibida)
+
+
+def _procesar_nota_traza(client: mqtt.Client, nota: NotaRecorrida, recibida: float) -> None:
     inicio = time.monotonic()
     if not _preparado.wait(timeout=config.espera_preparacion_s):
         log.warning("nota %s: el agente todavía no terminó de prepararse, se procesa igual", nota.id)
@@ -683,6 +696,52 @@ def _orden_inmediata_best_effort(evento: EventoSistema) -> None:
         log.exception("orden %s: no se pudo persistir en Postgres tras varios intentos", orden.id)
 
 
+def _encolar_analisis_nube(evento: EventoSistema) -> None:
+    """Fase 18: el análisis en la nube de este evento no pudo hacerse ahora (sin enlace, o la nube no
+    contestó): queda en la cola de salida persistida y sale en orden cuando vuelva el enlace.
+    Best-effort e idempotente por evento: nunca rompe el camino del análisis local."""
+    try:
+        conn = cola_salida.conectar()
+        try:
+            if cola_salida.encolar(conn, f"analisis_nube:{evento.id}", "analisis_nube",
+                                   {"evento": evento.model_dump(mode="json")}):
+                log.info("evento %s: análisis en la nube encolado (sin enlace o sin respuesta)", evento.id)
+        finally:
+            conn.close()
+    except Exception:
+        log.exception("evento %s: no se pudo encolar el análisis en la nube", evento.id)
+
+
+def _manejar_analisis_nube(conn, item: dict) -> bool:
+    """Consumidor de la cola de salida para `analisis_nube`: repite el análisis del evento SOLO en la
+    nube y guarda el resultado como sugerencia (reemplaza a la local). Nunca cambia ni publica la
+    orden: el estado lo sigue decidiendo `evaluar_reglas`. Un error del proveedor se propaga para
+    que la cola lo reintente."""
+    evento = EventoSistema.model_validate(item["payload"]["evento"])
+    analizador = AnalizadorSoloNube(http, traductor_fallas, lambda p, k=5, equipo=None: buscar_fragmentos(embeddings, p, k=k, equipo=equipo))
+    sugerencia = procesar_evento_escalado(
+        evento, http, embeddings, traductor_fallas, analizador=analizador, propagar_error_de_analisis=True,
+    )
+    if sugerencia is None:
+        return True
+    c = persistencia_ordenes.conectar()
+    try:
+        persistencia_ordenes.guardar_sugerencia(c, sugerencia.id, sugerencia)
+    finally:
+        c.close()
+    log.info("sugerencia de %s actualizada con el análisis en la nube: tareas=%s", sugerencia.id, sugerencia.tareas)
+    return True
+
+
+def _manejar_foto(conn, item: dict) -> bool:
+    c = persistencia_fotos.conectar()
+    try:
+        return resolver_foto(c, {"id": item["payload"]["id"], "url": item["payload"]["url"],
+                                 "orden_id": item["payload"].get("orden_id")})
+    finally:
+        c.close()
+
+
 def _sugerencia_llm(client: mqtt.Client, evento: EventoSistema) -> None:
     """Fase 8/10/11 (router fijo: análisis LLM → revisor → reglas), con menos prioridad que las
     notas: espera a que no haya ninguna nota/respuesta/cierre en curso antes de ocupar Ollama. El
@@ -704,7 +763,9 @@ def _sugerencia_llm(client: mqtt.Client, evento: EventoSistema) -> None:
             return
         generacion = generacion_cancelacion()
         try:
-            sugerencia = procesar_evento_escalado(evento, http, embeddings, traductor_fallas)
+            sugerencia = procesar_evento_escalado(
+                evento, http, embeddings, traductor_fallas, encolar_escalamiento=_encolar_analisis_nube,
+            )
         except Exception:
             if generacion_cancelacion() != generacion:
                 log.info("evento %s: sugerencia cortada por una nota (intento %d)", evento.id, intento)
@@ -851,13 +912,13 @@ def reconciliar_ordenes(client: mqtt.Client, parar: threading.Event) -> None:
 
 
 def reconciliar_fotos(client: mqtt.Client, parar: threading.Event) -> None:
-    """Fase 13.2: reintenta el análisis de visión de las fotos que quedaron encoladas por falta
-    de enlace. Hilo propio, nunca el loop de red de paho-mqtt."""
+    """Fases 13.2 y 18: procesa la cola de salida (fotos para visión y análisis en la nube) en orden
+    cuando hay enlace. Hilo único y propio, nunca el loop de red de paho-mqtt."""
     while not parar.is_set():
         try:
-            reconciliar_fotos_pendientes()
+            procesar_cola_salida({"foto": _manejar_foto, "analisis_nube": _manejar_analisis_nube})
         except Exception:
-            log.exception("falló la reconciliación de fotos pendientes de análisis")
+            log.exception("falló el procesamiento de la cola de salida")
         parar.wait(config.intervalo_reconciliacion_s)
 
 
@@ -892,19 +953,20 @@ def vigilar_colmatacion(client: mqtt.Client, parar: threading.Event) -> None:
 
 
 def _contar_pendientes() -> int | None:
-    """Órdenes sin publicar + fotos sin analizar. None si Postgres no responde."""
+    """Órdenes sin publicar + cola de salida pendiente. None si Postgres no responde."""
     try:
         conn = persistencia_ordenes.conectar()
         try:
             ordenes = len(persistencia_ordenes.pendientes_de_publicar(conn))
         finally:
             conn.close()
-        conn = persistencia_fotos.conectar()
+        conn = cola_salida.conectar()
         try:
-            fotos = persistencia_fotos.contar_sin_resolver(conn)
+            # Todo lo que espera al enlace (fotos, análisis en la nube), no solo lo que espera al broker.
+            en_cola = cola_salida.contar_pendientes(conn)
         finally:
             conn.close()
-        return ordenes + fotos
+        return ordenes + en_cola
     except Exception:
         log.exception("no se pudieron contar los pendientes de sincronizar")
         return None
@@ -921,6 +983,21 @@ def _marcar_vivo() -> None:
         pass
 
 
+def _publicar_metricas(client: mqtt.Client) -> None:
+    """Fase 16.5: `sistema/metricas` (`ConsumoTokens`) con los tokens reales por modelo, leídos de
+    la traza persistida. Opcional y best-effort: nunca tira abajo el latido."""
+    try:
+        conn = persistencia_traza.conectar()
+        try:
+            payload = persistencia_traza.metricas_payload(conn, "josbert-rizzo")
+        finally:
+            conn.close()
+        if payload is not None:
+            _publicar(client, "sistema/metricas", json.dumps(payload))
+    except Exception:
+        log.exception("no se pudieron publicar las métricas")
+
+
 def publicar_estado(client: mqtt.Client, parar: threading.Event) -> None:
     """Latido cada `intervalo_latido_s`, y además **apenas cambia** el enlace o la cantidad de
     pendientes (L4.13, H21): en `fuga-sin-enlace` el corte dura pocos segundos reales.
@@ -930,6 +1007,7 @@ def publicar_estado(client: mqtt.Client, parar: threading.Event) -> None:
     pendientes en vez de 0 (un 0 es un falso "todo sincronizado")."""
     ultimo: tuple[bool, int] | None = None
     ultimo_envio = 0.0
+    ultima_metrica = 0.0
     pendientes_conocidos = 0
     # Lote 8: el primer latido espera el arranque completo, con tope (el bug #25 era no latir por
     # minutos). Mientras espera, el healthcheck sigue viendo al agente vivo.
@@ -955,6 +1033,10 @@ def publicar_estado(client: mqtt.Client, parar: threading.Event) -> None:
                 log.info("sistema/estado -> %s", estado.model_dump_json())
                 ultimo, ultimo_envio = (enlace_ok, pendientes_conocidos), ahora
             _marcar_vivo()
+            if ahora - ultima_metrica >= config.intervalo_metricas_s:
+                ultima_metrica = ahora
+                # En un hilo aparte: el latido nunca espera a Postgres por las métricas.
+                threading.Thread(target=_publicar_metricas, args=(client,), daemon=True, name="metricas").start()
         except Exception:
             log.exception("falló una vuelta del latido")
         parar.wait(config.intervalo_sondeo_estado_s)

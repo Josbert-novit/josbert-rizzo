@@ -16,6 +16,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, field_validator
 
 from sistema.config import config
+from sistema.llm.traza import paso
 
 BASE_URL_NVIDIA = "https://integrate.api.nvidia.com/v1"
 
@@ -116,4 +117,8 @@ class ClienteNvidiaNIM:
 
 def analizar_foto(url: str, cliente: ClienteVision | None = None) -> AnalisisFoto:
     cliente = cliente or ClienteNvidiaNIM()
-    return cliente.analizar(url)
+    modelo = getattr(cliente, "_modelo", type(cliente).__name__)
+    with paso("vision", "analizar_foto", modelo=modelo, donde="nube", args={"url": url}) as p:
+        resultado = cliente.analizar(url)
+        p.resultado = f"daño={resultado.danio_estructural}"
+        return resultado

@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from sistema.config import config
 from sistema.persistencia import ordenes as persistencia_ordenes
+from sistema.persistencia import traza as persistencia_traza
 from sistema.procesamiento.certificacion import calcular_monto_habilita_usd
 from sistema.procesamiento.ordenes import detalle_repuestos
 
@@ -15,6 +16,32 @@ app = FastAPI(title="Central de mantenimiento")
 @app.get("/api/estado")
 def estado() -> dict:
     return {"estado": "ok"}
+
+
+@app.get("/api/traza")
+def traza(nota_id: str | None = None, orden_id: str | None = None, desde: str | None = None,
+          tarea: str | None = None, limite: int = 500) -> list[dict]:
+    """Registro persistido de decisiones (Entrega 3, 4.4): un paso por fila, con modelo, tools y
+    argumentos, tokens, costo de referencia y real, y ms. Filtra por nota, orden, tarea o fecha."""
+    persistencia_traza.escritor.vaciar(1.0)
+    conn = persistencia_traza.conectar()
+    try:
+        return persistencia_traza.consultar(
+            conn, nota_id=nota_id, orden_id=orden_id, desde=desde, tarea=tarea, limite=limite
+        )
+    finally:
+        conn.close()
+
+
+@app.get("/api/costos/resumen")
+def costos_resumen() -> dict:
+    """Costo (precio de lista de referencia y real) y latencia por tarea y por modelo."""
+    persistencia_traza.escritor.vaciar(1.0)
+    conn = persistencia_traza.conectar()
+    try:
+        return persistencia_traza.resumen_costos(conn)
+    finally:
+        conn.close()
 
 
 @app.get("/api/partes")

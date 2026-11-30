@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Protocol
 
 from sistema.config import config
+from sistema.llm.traza import paso
 
 
 class ModeloWhisper(Protocol):
@@ -63,7 +64,10 @@ class Transcriptor:
 
     def transcribir(self, audio_path: Path) -> str:
         modelo = self._cargar_modelo()
-        segmentos, _info = modelo.transcribe(
-            str(audio_path), language="es", beam_size=config.whisper_beam, vad_filter=config.whisper_vad
-        )
-        return " ".join(seg.text.strip() for seg in segmentos).strip()
+        with paso("transcripcion", "whisper", modelo=f"faster-whisper-{config.transcripcion_modelo}-int8") as p:
+            segmentos, _info = modelo.transcribe(
+                str(audio_path), language="es", beam_size=config.whisper_beam, vad_filter=config.whisper_vad
+            )
+            texto = " ".join(seg.text.strip() for seg in segmentos).strip()
+            p.resultado = f"{len(texto)} caracteres"
+            return texto

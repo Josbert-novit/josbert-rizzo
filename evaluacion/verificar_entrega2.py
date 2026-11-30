@@ -116,7 +116,7 @@ def limpiar() -> None:
         "from sistema.persistencia import ordenes as po\n"
         f"c = po.conectar(); c.execute(\"DELETE FROM ordenes WHERE id LIKE '{PREFIJO}%'\"); c.close()\n"
         "from sistema.persistencia import fotos as pf\n"
-        "c = pf.conectar(); c.execute(\"DELETE FROM fotos_pendientes_analisis WHERE id LIKE 'VERIF-%'\"); c.close()\n"
+        "c = pf.conectar(); c.execute(\"DELETE FROM cola_salida WHERE clave LIKE 'foto:VERIF-%'\"); c.close()\n"
     )
 
 

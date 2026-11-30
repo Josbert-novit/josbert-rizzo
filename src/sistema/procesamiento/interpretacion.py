@@ -10,6 +10,7 @@ from datetime import datetime
 from sistema.dominio.parte import FilaParteInterna
 from sistema.llm.control import ConsumoTokens
 from sistema.llm.extraccion import Extractor
+from sistema.llm.traza import paso
 from sistema.procesamiento.rango_historico import VerificadorRango
 from sistema.procesamiento.resolucion import Resolucion, ResolverNombres, ResultadoResolucion
 from sistema.procesamiento.unidades import resolver_unidad
@@ -134,7 +135,11 @@ def interpretar_texto(
     respaldo: list[FilaParteInterna] | None = None
     if _parser is not None:
         try:
-            filas_parser, va_al_llm = _parser.analizar(texto, hora, fotos, verificador_rango)
+            with paso("extraccion", "parser", args={"caracteres": len(texto)}) as pp:
+                filas_parser, va_al_llm = _parser.analizar(texto, hora, fotos, verificador_rango)
+                pp.resultado = (
+                    "al LLM de respaldo" if va_al_llm else f"{len(filas_parser or [])} filas (sin LLM)"
+                )
         except Exception:
             log.exception("parser determinístico: falló, sigue el LLM")
             filas_parser, va_al_llm = None, True

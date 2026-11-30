@@ -61,6 +61,4 @@ class Extractor:
             return FilasExtraidas(filas=[])
         chat = self._cargar_chat()
         mensajes = [("system", PROMPT_SISTEMA), ("human", texto)]
-        if consumo is None:
-            return chat.invoke(mensajes)
-        return chat.invoke(mensajes, config=config_de_callback(consumo))
+        return chat.invoke(mensajes, config=config_de_callback(consumo or ConsumoTokens(), "extraccion_respaldo", config.llm_modelo_extraccion))

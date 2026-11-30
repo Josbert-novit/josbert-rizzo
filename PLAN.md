@@ -3,6 +3,8 @@
 > Vigencia: solo cubre la **Entrega 1** (fecha límite 10/11, módulos 1.1 a 2.4). No incluye C, D, G
 > del enunciado completo (borrador de orden, aprobación automática, cierre/certificación) — eso se
 > resuelve en la sección "Entrega 2" más abajo (Fases 7 en adelante), en la rama `entrega-2`.
+> La Entrega 3 (modelos, planta o nube, sin enlace, costos) está al final, Fases 16 a 21, en la
+> rama `entrega-3`.
 
 ## Qué se entrega (resumen ejecutado)
 
@@ -1402,3 +1404,164 @@ la Entrega 2 contra el código y `lote8b` (89.7): todo cumple, salvo la regla 1 
   antes del corte de las 15:30. Después del corte se escaló de nuevo con el mismo id y no se
   duplicó. Las demás órdenes de filtro (`ataque`, `tormenta-perfecta`) son del parte y de la alarma
   sostenida, igual que antes.
+
+---
+
+# Plan de resolución — Entrega 3 (TP Academia Novit 2026)
+
+> Vigencia: cubre la **Entrega 3** (Anexo "Academia 2026 - Anexo Entrega 3.docx", fecha 1/12,
+> módulos 4.1 a 4.4): elección de modelos, qué corre en planta y qué en la nube, operación sin
+> enlace y costos. Se verifica con `tormenta-perfecta` (4 h sin enlace), `fuga-sin-enlace` y
+> `sin-luz` (E1, E2) y una tabla de mediciones en el README. Trabajo en la rama **`entrega-3`**
+> (desde `entrega-2`). Sin commits ni push hasta que el usuario lo pida.
+> Plan detallado: `C:/Users/josbe/.claude/plans/cached-riding-bear.md`.
+
+## Punto de partida (Entrega 2, `lote9` 95.2/100, E1/E2/E3 al 100 %)
+
+- Ya hay: `enlace_arriba()` real (`integraciones/enlace.py`), latido con `enlace_ok` y
+  `pendientes_sincronizar` (`agente.py`), cola de fotos sin enlace (`procesamiento/fotos.py`), parte
+  y alerta 100 % locales, `ConsumoTokens` (`llm/control.py`), `latencias.py`, `evaluar_whisper.py`,
+  `evaluar_parser.py`, límites 2.5+1.5 CPU / 2+6 GB.
+- Falta: matriz, router, análisis en la nube, traza persistida, costos, RAM y tokens/s medidos,
+  cola de salida genérica con orden. `pendientes_sincronizar` es frágil: en `tormenta-perfecta`
+  sube solo por órdenes de paso al broker local, no por el enlace.
+- El corrector no puntúa matriz/router/costos/traza (revisión manual, `correccion/README.md:59`).
+  El riesgo automático es no romper lo que ya da 95.2.
+
+## Decisiones de diseño
+
+1. **Lista de modelos** = la de las demos de la cátedra (Clase 7 de
+   `NovitSoftware/academia2026-ejemplos` + `libreria-tp/conocimiento/05-demos.md`; la lista cerrada
+   oficial no está publicada):
+   - Local (Ollama): `qwen3.5:2b` (económico), `qwen3.5:4b` (generalista y visión), `qwen3.5:9b`
+     (grande sin clave), `ministral-3:3b`, `gemma4:e2b`, `bge-m3`; más los actuales `qwen2.5:1.5b`
+     y faster-whisper `small` int8.
+   - Nube (NVIDIA NIM): `nvidia/nemotron-3.5-bolt-e4b`, `nvidia/nemotron-3.5-lightning-30b-a3b`,
+     `nvidia/nemotron-3-ultra-550b-a55b` y el Nemotron VL de visión. Probar antes qué responde
+     con nuestra key (equivalente a `Clase 7/probar-modelos-nvidia.sh`).
+2. **Costos** = precios ilustrativos de la cátedra por millón de tokens (entrada/salida):
+   económico 0.15/0.6, generalista 1.0/4.0, grande 3.0/15.0 (Clase 7); prefijo en caché al 10 %;
+   local USD 1.5/M amortizado (Clase 8). Se informa también el costo real (USD 0).
+3. Conceptos de clase a mostrar: matriz medida + descarte (requisitos duros → calidad → latencia →
+   costo); router **reglas + cascada** con validador en código que no conoce la respuesta; costo
+   por resolución; 429 con `Retry-After` + fallback a modelo chico local; filtro de datos antes de
+   la nube; prefijo estable arriba, recorte de tools, compactación; memoria estimada vs.
+   `ollama ps`; punto de equilibrio equipo propio vs. API.
+4. Invariantes de Entrega 2 que no se tocan: el LLM nunca decide el `estado` de una orden
+   (`evaluar_reglas` es la única), la orden inmediata sin LLM sigue igual, la sugerencia del
+   análisis no se publica por MQTT, nada espera sincrónicamente dentro de `on_message`.
+5. Prioridad por la fecha: Fases 16 → 17 → 18 → 20 → 19 → 21. Si no da el tiempo, la matriz se
+   recorta a los modelos que entran en 8 GB y a 3 tareas con LLM.
+
+## ⚠️ TEMPORAL — Modo desarrollo de la Entrega 3 (volver al estado correcto antes de entregar)
+
+> **Esto es temporal, solo para iterar más rápido mientras se desarrolla la Entrega 3.** Lo que se
+> entrega va **como es**: el repo `josbert-rizzo` sin ninguna de estas opciones, y la verificación
+> final con el corrector **con sus valores por defecto**. Cuando se termine la Entrega 3, se borra
+> esta sección (o se marca como cerrada) y se confirma el ítem "Volver al estado correcto" de la
+> Fase 21.
+
+- **No se modifica `academia2026-tp`** (ni la planta ni el corrector): la cátedra corrige con su
+  copia sin cambios. Lo único que cambia son los parámetros con que se invoca el corrector.
+- Corridas de desarrollo con las opciones que ya trae `correccion/corregir.py:146-148`:
+  - `--rapida X`: más velocidad del reloj entre eventos;
+  - `--gracia N`: menos de los 60 s de gracia al final de cada escenario;
+  - `--velocidad X` (alternativa): reloj fijo en vez del reloj por eventos;
+  - solo los 3 escenarios de la Entrega 3: `--escenarios tormenta-perfecta fuga-sin-enlace sin-luz`;
+  - `--sin-construir` cuando no cambió ninguna imagen.
+- Los puntajes de estas corridas **no se comparan** con los oficiales (el tiempo real cambia E1/E2,
+  la latencia y la alerta en < 30 s). En el registro de ejecuciones se marcan con "(dev)" y los
+  parámetros usados.
+- La matriz y los costos se miden fuera del corrector (`matriz.py`, `costos.py`, resultados
+  cacheados en disco).
+- Si para desarrollar hace falta tocar algo de **nuestro** repo solo por velocidad (p. ej. una
+  variable de entorno en `docker-compose.yml`), se marca con un comentario
+  `# TEMPORAL dev Entrega 3: volver a <valor> antes de entregar` y se lista acá abajo para
+  revertirlo:
+  - (ninguno: no se tocó nada solo por velocidad; las corridas de la Entrega 3 se hicieron con los valores por defecto del corrector)
+
+## Fase 16 — Registro de decisiones (traza)
+
+- [x] 16.1 `persistencia/traza.py`: tabla `traza_pasos` (ts, nota/orden/evento, tarea, paso,
+  modelo, local/nube, tool, args JSONB, tokens entrada/salida, costo real y de referencia, ms,
+  resultado/error). Escritura best-effort en lote desde un hilo, nunca bloquea publicar.
+- [x] 16.2 `llm/traza.py`: context manager `paso(...)` (patrón de `planta_kit/presupuesto.py`);
+  `ConsumoTokens` emite pasos con modelo y duración.
+- [x] 16.3 Instrumentar Whisper, parser y LLM de respaldo, seguridad, reglas, análisis, revisor,
+  visión, cierre y las tools (nombre + args + ms).
+- [x] 16.4 `GET /api/traza` y `GET /api/costos/resumen` en `central.py`; (el curl del README queda para la Fase 21).
+- [x] 16.5 Publicar `sistema/metricas` (`ConsumoTokens` del contrato) cada 30 s.
+- [x] 16.6 `tests/test_traza.py`.
+
+## Fase 17 — Router con escalamiento y fallback
+
+- [x] 17.1 `llm/router.py` + `datos/modelos.yaml` (perfiles con versión, quant, `num_ctx`,
+  temperatura, `num_predict`, precios): reglas primero; lo frecuente en local chico; análisis local
+  → si el validador (revisor + esquema) lo rechaza, escala a nube si hay enlace y key, si no se
+  encola; visión en nube con fallback local `qwen3.5:4b` si la matriz lo justifica. Cada decisión
+  a la traza.
+- [x] 17.2 `llm/proveedores.py`: cliente único compatible OpenAI (Ollama `/v1` y NIM),
+  `response_format` con JSON Schema o JSON en el prompt, 429 con `Retry-After` + fallback local,
+  `marcar_caido()` del enlace ante fallo de red.
+- [x] 17.2b `llm/filtro_salida.py`: tapar nombres/ids antes de salir a la nube; queda en la traza.
+- [x] 17.4 `tests/test_router.py`.
+
+## Fase 18 — Cola de salida persistida y en orden (E)
+
+- [x] 18.1 `persistencia/cola_salida.py` (patrón `planta_kit/cola.py`): `seq`, clave única, tipo,
+  payload, estado, intentos; se retoma tras reinicio.
+- [x] 18.2 Fotos y análisis en nube de escalados sin enlace van a esta cola; un consumidor procesa
+  en orden de `seq` al volver el enlace.
+- [x] 18.3 `pendientes_sincronizar` = cola de salida pendiente + órdenes no publicadas al broker.
+- [x] 18.4 Fallo de red en la nube marca `enlace_ok=false` al instante.
+- [x] 18.5 `tests/test_cola_salida.py`.
+
+## Fase 19 — Matriz de capacidades (4.1, 4.2)
+
+- [x] 19.1 Datasets por tarea en `evaluacion/datasets/` desde lo que ya hay (audios de
+  `evaluar_whisper.py`, notas con `/api/verdad`, respuestas del operador simulado, S1–S4 y
+  negativos reales, escalados de `lote9`, fotos del simulador, `cierres_ejemplo.json`).
+- [x] 19.2 `evaluacion/matriz.py`: tarea × perfil → aciertos, valida, JSON garantizado, p50/p95,
+  tokens/s, costo cada 1.000, RAM, entra en 4 CPU/8 GB. Fila base sin modelo para alerta,
+  respuestas y cierre. Resultados cacheados en disco.
+- [x] 19.3 Descarte por tarea y comparación de 5 estrategias de router con costo por resolución.
+- [x] 19.4 Bajar los modelos solo para medir; hornear en la imagen solo los elegidos.
+- [x] 19.5 Conclusión en `INFORME.md`.
+
+## Fase 20 — Costos y mediciones de ejecución local (4.3, 4.4)
+
+- [x] 20.1 Precios por perfil en `modelos.yaml`; `costo_ref_usd` en cada paso de la traza.
+- [x] 20.2 `evaluacion/costos.py`: costo por nota y por orden, presupuesto para 1.000 notas.
+- [~] 20.3 Caché y reducción de contexto, medidos antes/después: prefijo estable arriba, recorte
+  de resultados de tools, cache de respuesta del análisis en nube, prefijo en caché al 10 %.
+  (Hecho: caché de respuesta de nube por hash en disco, flag `ANALISIS_PREFIJO_ESTABLE` apagado
+  por defecto, `costo_ref` con prefijo al 10 %. Falta medir el antes/después con la nube real y
+  recortar resultados de tools si la medición lo pide.)
+- [x] 20.4 `evaluacion/medir_recursos.py`: `docker stats` + `ollama ps`, tokens/s de lectura y
+  generación, latencia por nota p50/p95, arranque tras el corte de luz.
+- [ ] 20.4b Punto de equilibrio equipo propio vs. API en el INFORME.
+- [x] 20.5 Degradación controlada: `tests/test_degradacion.py` + prueba a mano sin key.
+
+## Fase 21 — Verificación y documentación
+
+- [ ] Bloque 1: `pytest -q` en verde.
+- [ ] Bloque 2: rebuild, humo (latido, `/api/traza`, `sistema/metricas`, tablas nuevas),
+  `verificar_entrega2.py` 32/32.
+- [ ] Bloque 3: corrector `tormenta-perfecta fuga-sin-enlace sin-luz` con `medir_recursos.py`
+  al lado (E1/E2 100 %, pendientes suben en el corte y vuelven a 0, sin eliminatorias); después
+  los 7 escenarios para confirmar que no baja de 95.2. Horarios en el registro de abajo.
+  **Estas corridas finales van sin `--rapida`/`--gracia`/`--velocidad`** (valores por defecto).
+- [ ] **Volver al estado correcto** (cierre del modo desarrollo temporal): revertir todo lo listado
+  en la sección "⚠️ TEMPORAL — Modo desarrollo", buscar `TEMPORAL dev Entrega 3` en el repo (debe
+  dar 0 resultados), confirmar que `academia2026-tp` no tiene cambios nuestros, y que la última
+  corrida registrada es con valores por defecto.
+- [ ] Bloque 4: README (planta/nube con el router, tabla de mediciones), INFORME (matriz, modelos,
+  costos, conclusión), `BUGS.md`, este archivo con resultados reales.
+- [ ] Esperar instrucción explícita para commit y push.
+
+### Registro de ejecuciones del corrector — Entrega 3 (hora de Argentina, UTC-3)
+
+| Fecha | Corrida | Escenarios | Build | Inicio | Fin build | Fin | Duración | Nota |
+|-------|---------|------------|-------|--------|-----------|-----|----------|------|
+| 30/11 | `entrega3-v1` (traza + router + cola de salida; valores por defecto, no dev) | tormenta-perfecta · fuga-sin-enlace · sin-luz | sí | 12:15 | 12:17 | 12:37 | 22 min | **96.1 ✅** (E1/E2/E3 100 %, sin eliminatorias; `pendientes_sincronizar` máx 3/1/1 y final 0). Hallazgo: el análisis en nube fallaba por JSON cortado (`num_predict` 600 → 1500) |
+| 30/11 | `entrega3-v2` (con `medir_recursos` y captura de `/api/traza` al lado; `num_predict` 1500) | tormenta-perfecta · fuga-sin-enlace · sin-luz | sí | 10:11 (hora de la PC) | — | 13:30 (hora AR) | ~ 20 min | **95.2 ✅** (E1/E2/E3 100 %, sin eliminatorias; `pendientes_sincronizar` máx 2/1/1, final 0) |

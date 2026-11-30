@@ -22,6 +22,25 @@ class _Modelo(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+def _trazada(funcion):
+    """Cada llamada a una tool queda en la traza con su nombre, los argumentos validados y los ms
+    (Entrega 3, Fase 16.3). Los pedidos son modelos Pydantic: se guardan serializados."""
+    import functools
+
+    from sistema.llm.traza import paso
+
+    @functools.wraps(funcion)
+    def envuelta(*args, **kwargs):
+        pedidos = [a for a in (*args, *kwargs.values()) if isinstance(a, BaseModel)]
+        argumentos = pedidos[0].model_dump(mode="json") if pedidos else {}
+        with paso("tool", "tool", tool=funcion.__name__, args=argumentos) as p:
+            resultado = funcion(*args, **kwargs)
+            p.resultado = type(resultado).__name__
+            return resultado
+
+    return envuelta
+
+
 class ErrorTool(_Modelo):
     mensaje: str
 
@@ -49,6 +68,7 @@ class RespuestaEquipos(_Modelo):
     error: ErrorTool | None = None
 
 
+@_trazada
 def tool_equipos(http: PlantaHTTP) -> RespuestaEquipos:
     """Equipos de la planta: tag, tipo, fabricante/modelo y nombres informales (`GET /api/planta`)."""
     try:
@@ -79,6 +99,7 @@ class RespuestaHistorialSensor(_Modelo):
     error: ErrorTool | None = None
 
 
+@_trazada
 def tool_historial_sensor(http: PlantaHTTP, pedido: PedidoHistorialSensor) -> RespuestaHistorialSensor:
     """Historial de un sensor entre dos fechas (una muestra por minuto, hasta 45 días de atrás)."""
     try:
@@ -132,6 +153,7 @@ class RespuestaHistorialOrdenes(_Modelo):
     error: ErrorTool | None = None
 
 
+@_trazada
 def tool_historial_ordenes(http: PlantaHTTP, pedido: PedidoHistorialOrdenes) -> RespuestaHistorialOrdenes:
     """Órdenes de trabajo históricas: dos años de archivo (texto libre de campo) más el
     precalentamiento del escenario (`GET /api/historial-ordenes`)."""
@@ -160,6 +182,7 @@ class RespuestaInventario(_Modelo):
     repuestos: list[Repuesto] = Field(default_factory=list)
 
 
+@_trazada
 def tool_inventario(pedido: PedidoInventario) -> RespuestaInventario:
     """Repuestos y stock por almacén. Con `equipo`, solo los de su lista de materiales."""
     if pedido.equipo is None:
@@ -208,6 +231,7 @@ class RespuestaCatalogoTareas(_Modelo):
     no_estandar: list[TareaNoEstandar] = Field(default_factory=list)
 
 
+@_trazada
 def tool_catalogo_tareas(pedido: PedidoCatalogoTareas) -> RespuestaCatalogoTareas:
     """Catálogo de tareas del plan de mantenimiento: estándar (con equipos y repuestos
     asociados) y no estándar (siempre requieren aprobación del planificador)."""
@@ -242,6 +266,7 @@ class RespuestaDocumentos(_Modelo):
     error: ErrorTool | None = None
 
 
+@_trazada
 def tool_documentos(http: PlantaHTTP) -> RespuestaDocumentos:
     """Catálogo de manuales disponibles (`GET /api/documentos`)."""
     try:
@@ -277,6 +302,7 @@ def _secciones_cacheadas(http: PlantaHTTP, doc_id: str) -> tuple[dict, ...]:
     return tuple(http.secciones(doc_id))
 
 
+@_trazada
 def tool_buscar_manuales(http: PlantaHTTP, pedido: PedidoBuscarManuales) -> RespuestaBuscarManuales:
     """Busca por palabras clave en el texto de las secciones de los manuales, con su cita
     (`"TX350-D §3.2"`). Por default excluye revisiones no vigentes (`vigente: false`) — la Rev. C
