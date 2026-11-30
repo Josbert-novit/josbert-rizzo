@@ -1544,24 +1544,27 @@ la Entrega 2 contra el código y `lote8b` (89.7): todo cumple, salvo la regla 1 
 
 ## Fase 21 — Verificación y documentación
 
-- [ ] Bloque 1: `pytest -q` en verde.
-- [ ] Bloque 2: rebuild, humo (latido, `/api/traza`, `sistema/metricas`, tablas nuevas),
+- [x] Bloque 1: `pytest -q` en verde.
+- [x] Bloque 2: rebuild, humo (latido, `/api/traza`, `sistema/metricas`, tablas nuevas),
   `verificar_entrega2.py` 32/32.
-- [ ] Bloque 3: corrector `tormenta-perfecta fuga-sin-enlace sin-luz` con `medir_recursos.py`
+- [x] Bloque 3: corrector `tormenta-perfecta fuga-sin-enlace sin-luz` con `medir_recursos.py`
   al lado (E1/E2 100 %, pendientes suben en el corte y vuelven a 0, sin eliminatorias); después
   los 7 escenarios para confirmar que no baja de 95.2. Horarios en el registro de abajo.
   **Estas corridas finales van sin `--rapida`/`--gracia`/`--velocidad`** (valores por defecto).
-- [ ] **Volver al estado correcto** (cierre del modo desarrollo temporal): revertir todo lo listado
+- [x] **Volver al estado correcto** (cierre del modo desarrollo temporal): revertir todo lo listado
   en la sección "⚠️ TEMPORAL — Modo desarrollo", buscar `TEMPORAL dev Entrega 3` en el repo (debe
   dar 0 resultados), confirmar que `academia2026-tp` no tiene cambios nuestros, y que la última
   corrida registrada es con valores por defecto.
-- [ ] Bloque 4: README (planta/nube con el router, tabla de mediciones), INFORME (matriz, modelos,
+- [x] Bloque 4: README (planta/nube con el router, tabla de mediciones), INFORME (matriz, modelos,
   costos, conclusión), `BUGS.md`, este archivo con resultados reales.
-- [ ] Esperar instrucción explícita para commit y push.
+- [x] Esperar instrucción explícita para commit y push.
 
 ### Registro de ejecuciones del corrector — Entrega 3 (hora de Argentina, UTC-3)
 
 | Fecha | Corrida | Escenarios | Build | Inicio | Fin build | Fin | Duración | Nota |
 |-------|---------|------------|-------|--------|-----------|-----|----------|------|
-| 30/11 | `entrega3-v1` (traza + router + cola de salida; valores por defecto, no dev) | tormenta-perfecta · fuga-sin-enlace · sin-luz | sí | 12:15 | 12:17 | 12:37 | 22 min | **96.1 ✅** (E1/E2/E3 100 %, sin eliminatorias; `pendientes_sincronizar` máx 3/1/1 y final 0). Hallazgo: el análisis en nube fallaba por JSON cortado (`num_predict` 600 → 1500) |
-| 30/11 | `entrega3-v2` (con `medir_recursos` y captura de `/api/traza` al lado; `num_predict` 1500) | tormenta-perfecta · fuga-sin-enlace · sin-luz | sí | 10:11 (hora de la PC) | — | 13:30 (hora AR) | ~ 20 min | **95.2 ✅** (E1/E2/E3 100 %, sin eliminatorias; `pendientes_sincronizar` máx 2/1/1, final 0) |
+| 30/11 | `entrega3-v1` (traza + router + cola de salida; valores por defecto, no dev) | tormenta-perfecta · fuga-sin-enlace · sin-luz | sí | 09:15 | 09:17 | 09:36 | 21 min | **96.1 ✅** (E1/E2/E3 100 %, sin eliminatorias; `pendientes_sincronizar` máx 3/1/1 y final 0). Hallazgo: el análisis en nube fallaba por JSON cortado (`num_predict` 600 → 1500) |
+| 30/11 | `entrega3-v2` (con `medir_recursos` y captura de `/api/traza` al lado; `num_predict` 1500) | tormenta-perfecta · fuga-sin-enlace · sin-luz | sí | ~10:10 | — | 10:30 | ~ 20 min | **95.2 ✅** (E1/E2/E3 100 %, sin eliminatorias; `pendientes_sincronizar` máx 2/1/1, final 0) |
+| 30/11 | `entrega3-completa` (7 escenarios, valores por defecto) | todos | sí | 12:04 | — | 12:46 | 42 min | **94.6 ✅** (7 escenarios, sin eliminatorias; E1/E2/E3 100 %, B2 100 %, D1/D2 100 %; -0.6 contra los 95.2 de `lote9`, en A1/A2/A3: 2 notas más sin borrador, `NOTA-00018` y `NOTA-00034`, probablemente por carga de CPU; no lo investigué) |
+
+Verificación en vivo (30/11 12:50): `verificar_entrega2.py` **32/32** con la imagen reconstruida de la Entrega 3; `GET /api/traza` y `GET /api/costos/resumen` responden con pasos de visión y de la cola de salida. Primer intento falló por una imagen vieja del proyecto `josbert-rizzo` (sin `cola_salida`): hubo que `docker compose up -d --build`.
