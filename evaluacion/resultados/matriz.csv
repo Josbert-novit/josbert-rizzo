@@ -26,3 +26,5 @@ cierre,ministral-3-3b,local,21,0.381,1.0,1.0,11.33,13.07,9.5,643,66,1.0636,2.73,
 cierre,gemma4-e2b,local,21,0.381,1.0,1.0,7.44,9.24,16.5,644,73,1.0761,1.08,sí
 cierre,nemotron-bolt-e4b,nube,21,0.476,1.0,1.0,1.84,2.09,0,644,52,0.128,,sí (nube)
 cierre,nemotron-lightning-30b,nube,21,0.762,1.0,1.0,1.61,4.1,0,653,66,0.9186,,sí (nube)
+analisis,qwen2.5-1.5b,local,25,0.0,0.96,0.0,13.93,25.73,21.7,667,187,1.282,1.17,sí
+analisis,nemotron-lightning-30b,nube,25,0.84,1.0,0.84,4.81,8.86,0,630,357,2.0574,,sí (nube)

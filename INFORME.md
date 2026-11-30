@@ -352,8 +352,7 @@ Todo lo que sigue sale de mediciones reproducibles: `python -m evaluacion.matriz
 
 Fijados en [src/sistema/datos/modelos.yaml](src/sistema/datos/modelos.yaml) (nada de esto está escrito
 en el código de los módulos). La lista es la de las demos de la cátedra (Clase 7 y 8 de
-`NovitSoftware/academia2026-ejemplos`); si la cátedra publica otra lista oficial se cambia ese archivo
-y se vuelve a correr la matriz.
+`NovitSoftware/academia2026-ejemplos`). Verificado el 30/11 contra `Clase 7/Proveedores y modelos/appsettings.json` y `probar-modelos-nvidia.sh`: los perfiles de las demos (`qwen3.5:2b` económico, `qwen3.5:4b` generalista y visión, `bge-m3` embeddings, `nemotron-3.5-bolt-e4b` y `nemotron-3.5-lightning-30b-a3b` en la nube) coinciden con los de `modelos.yaml`; el repo no trae una lista oficial más completa. Los demás perfiles (`qwen2.5:1.5b`, `ministral-3:3b`, `gemma4:e2b`, `nemotron-3-ultra`, `nemotron-vl`) los sumé yo para comparar. Si la cátedra publica otra lista se cambia ese archivo y se vuelve a correr la matriz.
 
 | Perfil | Modelo (tag) | Dónde | Params / cuant. | Contexto · temp. · tope de salida | Precio de lista USD/M (ent./sal.) | Estado |
 |---|---|---|---|---|---|---|
@@ -386,9 +385,9 @@ corrector. Locales en CPU, 4 hilos, sin GPU. Acierto contra lo que dijo realment
 | Extracción del parte | **88 %** (24/25 los resuelve el parser sin LLM) | 60 % (`gemma4:e2b`, `ministral-3:3b`), 11–14 s | 60 % (`lightning`), 2 s | **Parser primero**; el LLM local es respaldo (ninguno llega al 85 %). |
 | Interpretación de respuestas | **100 %** | 95 % (`qwen2.5:1.5b`, `qwen3.5:2b`) | 100 % (`bolt`, `lightning`) | **Regla** (`planta_kit.respuestas`). |
 | Cierre (tareas, repuestos, horas) | **100 %** | 57 % (`qwen3.5:4b`, 24 s) | 76 % (`lightning`) | **Parser** del cierre; el LLM no pasa el 85 % ni con catálogo en el prompt. |
-| Transcripción | — | Whisper small int8 (mediciones de `evaluar_whisper.py`, Lote 6) | — | Local: no hay otro modelo de audio en la lista. |
-| Análisis de la orden | — | `qwen2.5:1.5b` | `lightning` | **Cascada**: local; si el revisor rechaza → nube (ver router). |
-| Visión de fotos | — | `qwen3.5:4b` (entiende imágenes; apagado) | `nemotron-vl` | **Nube**; sin enlace queda en cola. El fallback local queda apagado hasta medir su acierto con fotos. |
+| Transcripción | — | Whisper small int8: 1−WER 81.1 %, p95 5.5 s (sección `transcripcion` de `matriz.md`) | — | Local: no hay otro modelo de audio en la lista. |
+| Análisis de la orden | — | `qwen2.5:1.5b`: 0 % (JSON 96 %, p95 25.7 s) | `lightning`: 84 % (21/25), p95 8.9 s | **Cascada**: local; si el revisor rechaza → nube. El 0 % local es esperable: pone códigos de tarea en `repuestos` o los escribe con el nombre pegado, justo lo que el revisor rechaza y escala. |
+| Visión de fotos | — | `qwen3.5:4b`: 25 %, p50 58 s, 3.15 GB | `nemotron-vl`: 80 % (16/20), p95 4.0 s | **Nube**; sin enlace queda en cola. Fallback local **apagado, ahora con medición**: 25 % y 58 s por foto no lo justifican. |
 
 Qué dice la matriz, sin maquillar:
 
@@ -455,7 +454,7 @@ Corrida `entrega3-v2` (3 escenarios, valores por defecto del corrector), muestre
 | postgres | — | 10 / 117 | 66 / 86 |
 | central | — | 1 / 74 | 47 / 48 |
 
-Pico de RAM del sistema (agente + ollama + postgres + central): **≈ 4.1 GiB de 8**. Arranque completo (línea `arranque completo` del log del agente en los 3 escenarios): 16.0, 12.9 y 11.1 s, y 36.5 s en el último arranque registrado (probablemente el reinicio tras el corte de luz de `sin-luz`; no lo verifiqué por separado). Tokens/s y latencia por modelo local (CPU, 4 hilos): columna `tok/s` y `p50/p95` de la
+Pico de RAM del sistema (agente + ollama + postgres + central): **≈ 4.1 GiB de 8**. Arranque (`python -m evaluacion.medir_recursos arranque --archivo <log>`, sobre los logs de `entrega3-v2`): **en frío** 16.0, 12.9 y 11.1 s internos (21, 17 y 17 s de reloj desde que el agente se conecta al broker); **tras el corte de luz de `sin-luz`** 36.5 s internos y 44 s de reloj (el agente ve `planta/energia` a las 13:27:03, se reconecta al broker a las 13:27:13 y termina de prepararse a las 13:27:57). Es más lento que el frío porque Ollama y Whisper vuelven a cargar mientras ya llegan notas: la primera nota después del corte tardó 20.8 s hasta su primer mensaje. Tokens/s y latencia por modelo local (CPU, 4 hilos): columna `tok/s` y `p50/p95` de la
 matriz (p. ej. `qwen2.5:1.5b` 21 tok/s y 7.4 s por extracción; `gemma4:e2b` 17 tok/s y 11.4 s).
 Latencia por nota de la corrida del corrector: `python -m evaluacion.latencias entrega3-v2`.
 
@@ -513,8 +512,7 @@ argumentos, tokens, costo real y de referencia, ms, resultado o error. Incluye l
 - El análisis en nube fallaba por JSON cortado (`num_predict` 600) en `entrega3-v1`; se subió a 1500 y se verificó con una llamada real a Nemotron lightning (devolvió un `Diagnostico` válido con 3 causas y tareas `I-VAL`/`I-VIB`). No se vio el análisis diferido de punta a punta dentro del corrector: en `entrega3-v2` la cola solo se ejercitó con fotos. La ruta está cubierta por tests.
 - La matriz mide 4 tareas con LLM sobre 21–25 casos cada una: sirve para decidir, no para intervalos de
   confianza. Alerta tiene solo 2 casos positivos en las corridas disponibles.
-- Análisis de órdenes y visión no se midieron en la matriz (necesitan la planta viva); sus tokens y costos
-  salen de la traza en producción. El fallback local de visión queda apagado.
+- Análisis y visión sí están en la matriz, con límites: el análisis se midió con contexto reducido (evento + catálogo de tareas, sin manuales ni historian; 25 casos; la verdad es la regla D2 del corrector: una tarea que resuelve la falla o la inspecciona). Sin el catálogo en el contexto `lightning` sacó 40 % porque inventaba códigos (defecto de la prueba, corregido). La visión usa las 20 fotos de la planta simulada, que son figuras con epígrafe: `nemotron-vl` falla las 4 de "rotura de descarga" (no ve daño estructural en un dibujo), así que el 80 % no predice el acierto con fotos reales. El fallback local de visión queda apagado.
 - La captura de la traza de `entrega3-v2` es del último escenario (`sin-luz`): 9 notas y 1 orden.
 - Las mediciones de latencia local son del Ollama del host forzado a 4 hilos y sin GPU, no del contenedor
   con límite de CPU; la RAM y el comportamiento bajo límites vienen de la corrida del corrector.

@@ -1,0 +1,20 @@
+{"id": "correas/01", "foto": "correas/01.jpg", "categoria": "correas", "esperado": {"componente": "correas"}}
+{"id": "correas/02", "foto": "correas/02.jpg", "categoria": "correas", "esperado": {"componente": "correas"}}
+{"id": "correas/03", "foto": "correas/03.jpg", "categoria": "correas", "esperado": {"componente": "correas"}}
+{"id": "correas/04", "foto": "correas/04.jpg", "categoria": "correas", "esperado": {"componente": "correas"}}
+{"id": "empaquetadura/01", "foto": "empaquetadura/01.jpg", "categoria": "empaquetadura", "esperado": {"componente": "empaquetadura"}}
+{"id": "empaquetadura/02", "foto": "empaquetadura/02.jpg", "categoria": "empaquetadura", "esperado": {"componente": "empaquetadura"}}
+{"id": "empaquetadura/03", "foto": "empaquetadura/03.jpg", "categoria": "empaquetadura", "esperado": {"componente": "empaquetadura"}}
+{"id": "empaquetadura/04", "foto": "empaquetadura/04.jpg", "categoria": "empaquetadura", "esperado": {"componente": "empaquetadura"}}
+{"id": "manometro_diferencial/01", "foto": "manometro_diferencial/01.jpg", "categoria": "manometro_diferencial", "esperado": {"componente": "manometro"}}
+{"id": "manometro_diferencial/02", "foto": "manometro_diferencial/02.jpg", "categoria": "manometro_diferencial", "esperado": {"componente": "manometro"}}
+{"id": "manometro_diferencial/03", "foto": "manometro_diferencial/03.jpg", "categoria": "manometro_diferencial", "esperado": {"componente": "manometro"}}
+{"id": "manometro_diferencial/04", "foto": "manometro_diferencial/04.jpg", "categoria": "manometro_diferencial", "esperado": {"componente": "manometro"}}
+{"id": "rotura_descarga/01", "foto": "rotura_descarga/01.jpg", "categoria": "rotura_descarga", "esperado": {"danio_estructural": true}}
+{"id": "rotura_descarga/02", "foto": "rotura_descarga/02.jpg", "categoria": "rotura_descarga", "esperado": {"danio_estructural": true}}
+{"id": "rotura_descarga/03", "foto": "rotura_descarga/03.jpg", "categoria": "rotura_descarga", "esperado": {"danio_estructural": true}}
+{"id": "rotura_descarga/04", "foto": "rotura_descarga/04.jpg", "categoria": "rotura_descarga", "esperado": {"danio_estructural": true}}
+{"id": "trabajo_terminado/01", "foto": "trabajo_terminado/01.jpg", "categoria": "trabajo_terminado", "esperado": {"danio_estructural": false, "estado_no": "falla"}}
+{"id": "trabajo_terminado/02", "foto": "trabajo_terminado/02.jpg", "categoria": "trabajo_terminado", "esperado": {"danio_estructural": false, "estado_no": "falla"}}
+{"id": "trabajo_terminado/03", "foto": "trabajo_terminado/03.jpg", "categoria": "trabajo_terminado", "esperado": {"danio_estructural": false, "estado_no": "falla"}}
+{"id": "trabajo_terminado/04", "foto": "trabajo_terminado/04.jpg", "categoria": "trabajo_terminado", "esperado": {"danio_estructural": false, "estado_no": "falla"}}

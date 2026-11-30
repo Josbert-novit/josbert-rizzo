@@ -439,10 +439,14 @@ python -m evaluacion.costos                                            # por not
 |---|---|
 | RAM pico: agente / ollama / postgres / central | 966 / 2961 / 86 / 48 MiB (≈ 4.1 GiB de 8) |
 | CPU % prom / pico: agente · ollama | 45 / 250 · 70 / 176 |
-| Arranque completo del agente | 11.1 a 16.0 s (36.5 s el último, probable reinicio tras el corte) |
+| Arranque del agente, en frío | 11.1 a 16.0 s internos (17 a 21 s de reloj desde que se conecta al broker) |
+| Arranque del agente tras el corte de luz (`sin-luz`) | **36.5 s** internos, **44 s** de reloj: corte 13:27:03, reconexión al broker 13:27:13, listo 13:27:57 |
 | `qwen2.5:1.5b` (extracción) | 21 tok/s de generación, p50 7.4 s, p95 12.4 s por nota que llega al LLM |
 | `gemma4:e2b` / `ministral-3:3b` / `qwen3.5:4b` | 17 / 10 / 6 tok/s; p50 11.4 / 13.6 / 32.9 s |
 | Memoria de los modelos (`ollama ps`) | 1.17 / 1.08 / 2.73 / 3.15 GB; `qwen3.5:9b` (6.6 GB) no entra |
+| Transcripción (Whisper small int8, 2 hilos, beam 5) | 1−WER 81.1 %, p50 3.3 s, p95 5.5 s por nota (0.38 s de CPU por s de audio) |
+| Análisis de la orden (matriz, contexto reducido) | `qwen2.5:1.5b` 0 %, p95 25.7 s · `nemotron-lightning` 84 %, p95 8.9 s: por eso la cascada escala |
+| Visión (20 fotos de la planta simulada) | `nemotron-vl` 80 %, p95 4.0 s · `qwen3.5:4b` local 25 %, p50 58 s (fallback apagado) |
 | Alerta de seguridad | regla: 0.0 s, 100 % |
 | Costo por nota / por orden (referencia) | ≈ 0.00009 / ≈ 0.0055 USD; real 0 |
 | Presupuesto de 1.000 notas (referencia) | ≈ USD 1.07; real USD 0 |

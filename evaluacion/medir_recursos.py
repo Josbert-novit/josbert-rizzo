@@ -145,6 +145,32 @@ def arranque_desde_log(texto: str) -> list[float]:
     return [float(m[1]) for m in re.finditer(r"arranque completo \(.*?\) en ([\d.]+) s", texto)]
 
 
+_LINEA_TS = re.compile(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)")
+
+
+def arranques_etiquetados(texto: str) -> list[dict]:
+    """Cada arranque del agente con su tipo: el primero es en frío; los siguientes, reinicios (en
+    `sin-luz`, el reinicio tras el corte). Da el tiempo interno (`arranque completo ... en X s`) y el de
+    reloj desde que el agente se conecta al broker hasta que termina de prepararse."""
+    from datetime import datetime
+
+    def ts(linea: str):
+        m = _LINEA_TS.search(linea)
+        return datetime.strptime(m[1], "%Y-%m-%d %H:%M:%S") if m else None
+
+    salida, conexion = [], None
+    for linea in texto.splitlines():
+        if "conectado al broker" in linea:
+            conexion = ts(linea)
+        m = re.search(r"arranque completo \(.*?\) en ([\d.]+) s", linea)
+        if m:
+            fin = ts(linea)
+            reloj = (fin - conexion).total_seconds() if fin and conexion else None
+            salida.append({"tipo": "frío" if not salida else "tras reinicio/corte", "interno_s": float(m[1]), "reloj_s": reloj})
+            conexion = None
+    return salida
+
+
 def _traza(url: str) -> list[dict]:
     with urllib.request.urlopen(f"{url.rstrip('/')}/api/traza?limite=5000", timeout=30) as r:  # noqa: S310
         return json.loads(r.read())
@@ -162,6 +188,7 @@ def main() -> None:
     i.add_argument("--url", default="http://localhost:8200")
     a = sub.add_parser("arranque")
     a.add_argument("--servicio", default="agente")
+    a.add_argument("--archivo", type=Path, help="leer un log ya guardado (p. ej. corridas/<x>/sin-luz.log) en vez de docker compose logs")
     args = ap.parse_args()
     if args.cmd == "muestrear":
         muestrear(args.duracion, args.intervalo, args.salida)
@@ -171,8 +198,16 @@ def main() -> None:
         print("\nTokens/s:\n\n" + "\n".join(tokens_por_segundo(pasos)))
         print("\nLatencia por nota:\n\n" + "\n".join(latencia_por_nota(pasos)))
     else:
-        log = subprocess.run(["docker", "compose", "logs", args.servicio], capture_output=True, text=True, check=False).stdout
-        print("arranque completo (s):", arranque_desde_log(log) or "no se encontró en el log")
+        if args.archivo:
+            log = args.archivo.read_text(encoding="utf-8", errors="replace")
+        else:
+            log = subprocess.run(["docker", "compose", "logs", args.servicio], capture_output=True, text=True, check=False).stdout
+        arranques = arranques_etiquetados(log)
+        if not arranques:
+            print("arranque completo: no se encontró en el log")
+        for a_ in arranques:
+            reloj = f"{a_['reloj_s']:.0f} s" if a_["reloj_s"] is not None else "—"
+            print(f"arranque {a_['tipo']}: interno {a_['interno_s']:.1f} s · de reloj desde el broker {reloj}")
 
 
 if __name__ == "__main__":

@@ -1539,7 +1539,7 @@ la Entrega 2 contra el código y `lote8b` (89.7): todo cumple, salvo la regla 1 
   recortar resultados de tools si la medición lo pide.)
 - [x] 20.4 `evaluacion/medir_recursos.py`: `docker stats` + `ollama ps`, tokens/s de lectura y
   generación, latencia por nota p50/p95, arranque tras el corte de luz.
-- [ ] 20.4b Punto de equilibrio equipo propio vs. API en el INFORME.
+- [x] 20.4b Punto de equilibrio equipo propio vs. API en el INFORME (sección Costos, ≈ 48.000 notas/mes).
 - [x] 20.5 Degradación controlada: `tests/test_degradacion.py` + prueba a mano sin key.
 
 ## Fase 21 — Verificación y documentación
@@ -1568,3 +1568,15 @@ la Entrega 2 contra el código y `lote8b` (89.7): todo cumple, salvo la regla 1 
 | 30/11 | `entrega3-completa` (7 escenarios, valores por defecto) | todos | sí | 12:04 | — | 12:46 | 42 min | **94.6 ✅** (7 escenarios, sin eliminatorias; E1/E2/E3 100 %, B2 100 %, D1/D2 100 %; -0.6 contra los 95.2 de `lote9`, en A1/A2/A3: 2 notas más sin borrador, `NOTA-00018` y `NOTA-00034`, probablemente por carga de CPU; no lo investigué) |
 
 Verificación en vivo (30/11 12:50): `verificar_entrega2.py` **32/32** con la imagen reconstruida de la Entrega 3; `GET /api/traza` y `GET /api/costos/resumen` responden con pasos de visión y de la cola de salida. Primer intento falló por una imagen vieja del proyecto `josbert-rizzo` (sin `cola_salida`): hubo que `docker compose up -d --build`.
+
+### Cierre de huecos de la Entrega 3 (30/11, tras el análisis contra el anexo)
+
+Sin tocar la lógica del sistema (la nota del corrector no cambia). Mediciones de la matriz, no corridas del corrector.
+
+- [x] Matriz con transcripción: `evaluacion/matriz_transcripcion.py` (1−WER sobre 90 notas, números normalizados a palabras; test en `tests/test_matriz_transcripcion.py`).
+- [x] Arranque tras el corte de luz medido por separado: `medir_recursos arranque --archivo <log>` → frío 11.1 s / 17 s de reloj; tras el corte 36.5 s / 44 s (logs de `entrega3-v2/sin-luz.log`).
+- [x] Lista de modelos verificada contra las demos de la cátedra (Clase 7): coincide; no hay lista oficial más completa.
+- [x] 20.4b tildado (punto de equilibrio ya estaba en INFORME).
+- [x] Matriz con visión: `evaluacion/matriz_vision.py` (20 fotos). `nemotron-vl` 80 %, `qwen3.5-4b` local 25 % (fallback sigue apagado).
+- [x] Matriz con análisis: `datasets/construir_analisis.py` + `_tarea_analisis` (25 casos, contexto reducido): `qwen2.5:1.5b` 0 %, `lightning` 84 %.
+- [x] Análisis diferido de punta a punta: test `test_corte_de_enlace_de_punta_a_punta_con_analisis_diferido_y_fotos` (no se reprodujo en una corrida del corrector).

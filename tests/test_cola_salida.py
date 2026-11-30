@@ -156,3 +156,38 @@ def test_enlace_que_cae_a_mitad_de_la_vuelta_corta(almacen):
 def test_el_ddl_de_la_cola_es_persistente_y_ordenada():
     # Es lo que sobrevive al corte de luz: tabla propia, `seq` serial y clave única.
     assert "seq BIGSERIAL PRIMARY KEY" in real.DDL and "clave TEXT NOT NULL UNIQUE" in real.DDL
+
+
+def test_corte_de_enlace_de_punta_a_punta_con_analisis_diferido_y_fotos(almacen):
+    """Lo que pide E del anexo: durante el corte `pendientes` sube y no sale nada; al volver el enlace
+    sale todo en orden (análisis en nube y fotos mezclados) y `pendientes` vuelve a 0."""
+    estado = {"enlace": False}
+    salio = []
+
+    def analisis(conn, item):
+        salio.append(("analisis", item["payload"]["evento"]["id"]))
+        return True
+
+    def foto(conn, item):
+        salio.append(("foto", item["payload"]["id"]))
+        return True
+
+    manejadores = {"analisis_nube": analisis, "foto": foto}
+    almacen.encolar(None, "analisis_nube:EVT-1", "analisis_nube", {"evento": {"id": "EVT-1"}})
+    almacen.encolar(None, "foto:F-1", "foto", {"id": "F-1"})
+    almacen.encolar(None, "analisis_nube:EVT-2", "analisis_nube", {"evento": {"id": "EVT-2"}})
+
+    # Corte: nada sale, la cola es visible y no se pierde nada.
+    assert _procesar(almacen, manejadores, enlace=lambda: estado["enlace"]) == 0
+    assert almacen.contar_pendientes(None) == 3 and salio == []
+
+    # Sigue entrando trabajo durante el corte; un reintento de lo mismo no duplica.
+    assert almacen.encolar(None, "foto:F-2", "foto", {"id": "F-2"})
+    assert not almacen.encolar(None, "analisis_nube:EVT-1", "analisis_nube", {"evento": {"id": "EVT-1"}})
+    assert almacen.contar_pendientes(None) == 4
+
+    # Vuelve el enlace: sale todo, en el orden en que entró, y queda en cero.
+    estado["enlace"] = True
+    assert _procesar(almacen, manejadores, enlace=lambda: estado["enlace"]) == 4
+    assert salio == [("analisis", "EVT-1"), ("foto", "F-1"), ("analisis", "EVT-2"), ("foto", "F-2")]
+    assert almacen.contar_pendientes(None) == 0

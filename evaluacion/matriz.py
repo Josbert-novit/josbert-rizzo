@@ -17,8 +17,10 @@ alerta, respuestas y parte van "reglas primero". Los modelos locales corren en C
     python -m evaluacion.matriz medir --modelos nemotron-bolt-e4b nemotron-lightning-30b --max 25
     python -m evaluacion.matriz informe            # tabla, descarte y 5 estrategias
 
-Sobre lo que NO se mide acá: transcripción (Whisper, único modelo de audio de la lista; medido con
-`evaluacion/evaluar_whisper.py`), análisis de órdenes y visión (necesitan la planta viva; salen de
+Transcripción (Whisper, único modelo de audio de la lista) entra en el informe desde
+`evaluacion/matriz_transcripcion.py`, con lo medido por `evaluacion/evaluar_whisper.py`.
+Análisis de órdenes: `datasets/construir_analisis.py` (contexto reducido). Visión: `evaluacion/matriz_vision.py`.
+Lo que sigue sin medirse acá (necesita la planta viva): manuales e historian en el análisis; tokens y costo en producción salen de
 la traza de las corridas con `evaluacion/costos.py` / `medir_recursos.py`).
 """
 
@@ -185,8 +187,58 @@ def _tarea_cierre() -> Tarea:
     )
 
 
+def _tarea_analisis() -> Tarea:
+    """Análisis de la orden: evento escalado -> `Diagnostico` con borrador. Acierto = el criterio D2 del
+    corrector (el borrador trae una tarea que resuelve la falla o una inspección). Contexto reducido: el
+    evento tal como lo publicó el sistema y el catálogo de tareas, sin manuales ni historian (eso necesita la planta y Postgres)."""
+    from datetime import datetime
+
+    from planta_contrato import EventoSistema, TipoEvento
+
+    from evaluacion.datasets.construir_analisis import _catalogo
+    from sistema.llm.analisis import PROMPT_SISTEMA, Diagnostico, armar_contexto
+
+    catalogo = set(_catalogo()) | {"NO-ESTANDAR"}
+
+    class _SinPlanta:
+        def historial(self, *a, **k):
+            return []
+
+        def historial_ordenes(self, *a, **k):
+            return []
+
+    class _SinTraductor:
+        def a_codigo_planta(self, _):
+            return None
+
+    def catalogo_texto() -> str:
+        """En producción el catálogo de tareas llega al modelo como fragmentos del RAG (`<documentos>`); acá va
+        directo, igual que en `cierre`: sin él el modelo inventa códigos (probado: `SUSTITUIR_EMPAQUETADURA`)."""
+        tareas = [f"{codigo} = {d['nombre']}" for codigo, d in _catalogo().items()]
+        return "<documentos>\nCatálogo de tareas: " + "; ".join(tareas) + "\n</documentos>"
+
+    cat = catalogo_texto()
+
+    def usuario(caso):
+        evento = EventoSistema(id=caso["id"][-40:], ts=datetime.fromisoformat(caso["ts"]), tipo=TipoEvento(caso["tipo"]),
+                               equipo=caso["equipo"], origen="parte", resumen=caso["resumen"])
+        return armar_contexto(evento, _SinPlanta(), _SinTraductor(), lambda *a, **k: [], None) + "\n" + cat
+
+    def tareas(s):
+        return set(s.borrador.tareas) if s.borrador else set()
+
+    return Tarea(
+        "analisis", Diagnostico, PROMPT_SISTEMA, usuario,
+        acierto=lambda s, c: bool(tareas(s) & set(c["esperado"])),
+        valida=lambda s, c: bool(tareas(s)) and tareas(s) <= catalogo,
+        reglas=lambda caso, ctx: None,  # no hay regla que reemplace el análisis: la fila sin modelo no resuelve nada
+        umbral=0.85, latencia_max_s=90.0,  # TIMEOUT_LLAMADA_ANALISIS_S
+    )
+
+
 TAREAS: dict[str, Callable[[], Tarea]] = {
     "extraccion": _tarea_extraccion, "alerta": _tarea_alerta, "respuestas": _tarea_respuestas, "cierre": _tarea_cierre,
+    "analisis": _tarea_analisis,
 }
 
 
@@ -427,6 +479,11 @@ def informe() -> str:
             decision.append(f"- `{nombre}`: ningún modelo medido pasa el umbral → reglas (si resuelven) o el mejor con revisión humana")
         lineas.append("")
         filas.append(nombre)
+    from evaluacion.matriz_transcripcion import seccion as seccion_transcripcion
+    from evaluacion.matriz_vision import seccion as seccion_vision
+
+    lineas += seccion_transcripcion()
+    lineas += seccion_vision()
     lineas += ["## Elección por tarea (la más barata que resuelve)", "", *decision, ""]
     lineas += _estrategias(perfiles)
     (RES / "matriz.csv").write_text("\n".join(csv) + "\n", encoding="utf-8")

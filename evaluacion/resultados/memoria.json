@@ -3,5 +3,6 @@
  "qwen3.5-2b": 2.37,
  "ministral-3-3b": 2.73,
  "gemma4-e2b": 1.08,
- "qwen3.5-4b": 3.15
+ "qwen3.5-4b": 3.15,
+ "qwen3.5-4b@vision": 3.15
 }

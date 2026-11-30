@@ -92,12 +92,60 @@ Descarte de `cierre` (requisitos duros → acierto ≥ 85 % → p95 ≤ 40 s →
 - ✗ nemotron-bolt-e4b: acierto 48 % < 85 %
 - ✗ nemotron-lightning-30b: acierto 76 % < 85 %
 
+## analisis
+
+| Modelo | Dónde | N | Acierto | JSON ok | Válida | p50 s | p95 s | tok/s | tok in/out | USD ref/1.000 | RAM GB | Entra en 4 CPU/8 GB |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **reglas (sin modelo)** | código | 25 | 0 % (0/25 resueltos; 0 % de los resueltos) | — | — | 0.000 | 0.000 | — | 0 | 0 | ~0 | sí |
+| qwen2.5-1.5b | local | 25 | 0 % | 96 % | 0 % | 13.9 | 25.7 | 21.7 | 667/187 | 1.282 | 1.17 | sí |
+| nemotron-lightning-30b | nube | 25 | 84 % | 100 % | 84 % | 4.8 | 8.9 | — | 630/357 | 2.057 | — | sí (nube) |
+
+Descarte de `analisis` (requisitos duros → acierto ≥ 85 % → p95 ≤ 90 s → el más barato):
+
+- ✗ qwen2.5-1.5b: acierto 0 % < 85 %
+- ✗ nemotron-lightning-30b: acierto 84 % < 85 %
+
+## transcripcion
+
+Whisper `small` int8 (faster-whisper): único modelo de audio de la lista, no compite. Acierto = 1 − WER contra el texto que se sintetizó a audio (90 notas con la voz y el ruido de planta). Costo de nube: 0 (local). RAM: pico del agente completo, Whisper incluido (`entrega3-v2`).
+
+| Configuración | Dónde | N | Acierto (1−WER) | p50 s | p95 s | s de CPU por s de audio | USD ref/1.000 | RAM GB | Entra en 4 CPU/8 GB |
+|---|---|---|---|---|---|---|---|---|---|
+| actual | local | 90 | 81.1 % | 4.1 | 6.4 | 0.46 | 0 | 0.94 | sí |
+| h2-b1-vad | local | 90 | 81.3 % | 3.1 | 4.5 | 0.34 | 0 | 0.94 | sí |
+| h2-b2 | local | 90 | 81.0 % | 3.0 | 3.7 | 0.32 | 0 | 0.94 | sí |
+| h2-b2-vad | local | 90 | 80.9 % | 2.9 | 3.7 | 0.31 | 0 | 0.94 | sí |
+| h2-b3 | local | 90 | 81.0 % | 3.1 | 4.0 | 0.33 | 0 | 0.94 | sí |
+| h2-b5 **(producción)** | local | 90 | 81.1 % | 3.3 | 5.5 | 0.38 | 0 | 0.94 | sí |
+| h2-b5-vad | local | 90 | 80.7 % | 3.8 | 8.9 | 0.47 | 0 | 0.94 | sí |
+
+Elección: **Whisper small int8, configuración `h2-b5`** (local, sin alternativa en la lista): acierto 81.1 %, p95 5.5 s por nota (pasa).
+
+## vision
+
+Dataset: las 20 fotos de la planta simulada (5 categorías × 4: correas, empaquetadura, manómetro diferencial, rotura de descarga, trabajo terminado); la verdad es la categoría. Acierto: componente correcto en las tres primeras, daño estructural en la rotura, y sin daño ni falla en el trabajo terminado. Prompt real de `llm/vision.py`.
+
+| Modelo | Dónde | N | Acierto | JSON ok | p50 s | p95 s | tok in/out | USD ref/1.000 | RAM GB | Entra en 4 CPU/8 GB |
+|---|---|---|---|---|---|---|---|---|---|---|
+| qwen3.5-4b | local | 20 | 25 % | 100 % | 58.0 | 65.4 | 1159/55 | 1.821 | 3.15 | sí |
+| nemotron-vl | nube | 20 | 80 % | 100 % | 2.1 | 4.0 | 1178/72 | 1.464 | — | sí (nube) |
+
+Descarte de `vision` (requisitos duros → acierto ≥ 75 % → p95 ≤ 60 s → el más barato):
+
+- ✗ qwen3.5-4b: acierto 25 % < 75 %
+  - fotos falladas por qwen3.5-4b: correas/02, correas/03, correas/04, empaquetadura/01, empaquetadura/02, empaquetadura/03, empaquetadura/04, manometro_diferencial/01, manometro_diferencial/02, manometro_diferencial/03, manometro_diferencial/04, rotura_descarga/01, rotura_descarga/02, rotura_descarga/03, rotura_descarga/04
+- ✓ nemotron-vl: pasa (acierto 80 %, p95 4.0 s)
+  - fotos falladas por nemotron-vl: rotura_descarga/01, rotura_descarga/02, rotura_descarga/03, rotura_descarga/04
+
+Elección: **nemotron-vl** (nube).
+
 ## Elección por tarea (la más barata que resuelve)
 
 - `extraccion`: ningún modelo medido pasa el umbral → reglas (si resuelven) o el mejor con revisión humana
 - `alerta`: **gemma4-e2b** (local)
 - `respuestas`: **qwen3.5-2b** (local)
 - `cierre`: ningún modelo medido pasa el umbral → reglas (si resuelven) o el mejor con revisión humana
+- `analisis`: ningún modelo medido pasa el umbral → reglas (si resuelven) o el mejor con revisión humana
 
 ## Cinco estrategias de router (sobre los mismos casos)
 
