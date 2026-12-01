@@ -400,6 +400,17 @@ Ejemplo de configuración para un cliente MCP:
 
 Detalle, matriz completa y límites en [INFORME.md](INFORME.md) (sección Entrega 3).
 
+**Modelos: qué es de la cátedra y qué no.** La lista oficial de modelos no está publicada; se usó la de las
+demos de la cátedra (Clase 7 y 8 de `NovitSoftware/academia2026-ejemplos`): `qwen3.5:2b`/`4b`/`9b`, `bge-m3`,
+`nemotron-3.5-bolt-e4b` y `nemotron-3.5-lightning-30b-a3b`. Los modelos `qwen2.5:1.5b` (respaldo local
+elegido), `ministral-3:3b`, `gemma4:e2b`, `nemotron-3-ultra` y `nemotron-vl` **no figuran en esas demos**: se
+sumaron para comparar en la matriz. Versiones y configuración fijadas en `src/sistema/datos/modelos.yaml`;
+si la cátedra publica otra lista, se cambia ese archivo y se vuelve a correr la matriz.
+
+**Visión sin enlace.** El fallback local de visión (`qwen3.5:4b`) está medido y apagado a propósito: 25 % de
+acierto y 58 s por foto. Sin enlace, la foto espera en la cola de salida y se analiza en la nube al volver.
+La alerta de seguridad y el parte no dependen de esto.
+
 **Router** (`llm/router.py`, perfiles y precios en `datos/modelos.yaml`): reglas primero (alerta, parser del
 parte, respuestas del operador, cierre y reglas de aprobación corren en código, sin modelo); modelo local
 para lo que el parser no entiende; el análisis de una orden prueba primero el modelo local y, **solo si el
@@ -487,6 +498,11 @@ Lote 6 (velocidad y fiabilidad, `BUGS.md` #53–#65): **89.7 / 100 · APRUEBA** 
 escenarios de la rúbrica, sin eliminatorias). Lote 9 (regla 1 y colmatación acelerada, `BUGS.md`
 #77–#78): **95.2 / 100 · APRUEBA** (`lote9`, los 7 escenarios, sin eliminatorias; D1, D2, F3 y G1 al
 100 %).
+
+Entrega 3 (corridas con valores por defecto del corrector, sin eliminatorias; E1, E2 y E3 al 100 %):
+`entrega3-v1` **96.1** y `entrega3-v2` **95.2** (`tormenta-perfecta`, `fuga-sin-enlace`, `sin-luz`);
+7 escenarios: `entrega3-completa` **94.6**, `entrega3-caching` **94.5**, `entrega3-prefijo` **94.6**.
+Detalle y horarios en `PLAN.md`.
 
 ## Estructura
 
