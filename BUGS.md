@@ -1171,3 +1171,12 @@ primera versión tuvo 5 falsos positivos en el F-201A, y de ahí salieron dos aj
   oscila entre pasos y la corrección pierde precisión.
 
 `COLMATACION_TENDENCIA=0` lo apaga. Tests en `tests/test_colmatacion.py`.
+
+## #79 — El hint por falla y los fragmentos RAG no llegaban al prompt del análisis
+
+`armar_contexto` (`llm/analisis.py`) guardaba el hint de `HINTS_POR_FALLA` y el bloque `<documentos>` en una
+lista `estables` que nunca se agregaba al texto devuelto; el flag `ANALISIS_PREFIJO_ESTABLE` tampoco se leía.
+El análisis corría sin esa evidencia. Ahora entran siempre: con el flag apagado, en su lugar de siempre; con el
+flag encendido, justo después de la línea del evento (prefijo estable y cacheable). Tests en
+`tests/test_analisis.py`. Corrida `entrega3-caching` (7 escenarios, valores por defecto): **94.5**, sin
+eliminatorias; no cambia el puntaje frente a 94.6 (A2 69 %, A3 80 % dependen del parte por voz).

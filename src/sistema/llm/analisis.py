@@ -214,11 +214,14 @@ def armar_contexto(
     codigo_falla: str | None,
 ) -> str:
     partes = [f"Evento ({evento.tipo.value}, equipo={evento.equipo}): {evento.resumen}"]
-    estables: list[str] = []  # lo que se repite entre eventos del mismo tipo: va primero si el prefijo es estable
+    # Lo que se repite entre eventos del mismo tipo. Con `ANALISIS_PREFIJO_ESTABLE=1` va primero (prefijo
+    # cacheable por el proveedor); apagado, queda en su lugar de siempre. En ambos casos entra al prompt.
+    estables: list[str] = []
+    destino = estables if config.analisis_prefijo_estable else partes
     if codigo_falla:
         partes.append(f"Código de falla detectado: {codigo_falla}")
         if codigo_falla in HINTS_POR_FALLA:
-            estables.append(f"Hint: {HINTS_POR_FALLA[codigo_falla]}")
+            destino.append(f"Hint: {HINTS_POR_FALLA[codigo_falla]}")
 
     if evento.nota_ids:
         parte = cargar_parte(evento.nota_ids[0])
@@ -245,7 +248,7 @@ def armar_contexto(
             config.rag_max_caracteres_contexto,
         )
         if fragmentos:
-            estables.extend(["<documentos>", *fragmentos, "</documentos>"])
+            destino.extend(["<documentos>", *fragmentos, "</documentos>"])
 
         try:
             ordenes_previas = http.historial_ordenes(equipo=evento.equipo)
@@ -260,7 +263,7 @@ def armar_contexto(
         if hint:
             partes.append(f"Hint (patrón repetido en el historial de órdenes): {hint}")
 
-    return "\n".join(partes)
+    return "\n".join([partes[0], *estables, *partes[1:]])
 
 
 class Analizador:

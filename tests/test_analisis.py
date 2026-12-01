@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 from planta_contrato import EventoSistema, TipoEvento
 
@@ -139,3 +140,28 @@ def test_borrador_a_orden_sistema_usa_el_evento_id():
     assert orden.evento_ids == [evento.id]
     assert orden.equipo == "B-101"
     assert orden.estado.value == "Borrador"
+
+
+def _contexto(monkeypatch, estable: bool) -> str:
+    from sistema.config import config
+    from sistema.llm.analisis import armar_contexto
+
+    monkeypatch.setattr(config, "analisis_prefijo_estable", estable)
+    return armar_contexto(
+        _evento(), HttpFalso(historial=[1, 2]), TraductorFallas(HttpFalso()),
+        lambda pregunta, k=5, equipo=None: [SimpleNamespace(cita="D §1", texto="fragmento X")],
+        "F09",
+    )
+
+
+def test_contexto_incluye_hint_y_documentos_con_prefijo_estable_apagado(monkeypatch):
+    ctx = _contexto(monkeypatch, False)
+    assert "Hint: F09 (cavitación)" in ctx
+    assert "<documentos>" in ctx and "</documentos>" in ctx
+
+
+def test_contexto_con_prefijo_estable_pone_lo_estable_arriba(monkeypatch):
+    ctx = _contexto(monkeypatch, True).splitlines()
+    assert ctx[0].startswith("Evento (")
+    assert ctx[1].startswith("Hint: F09")
+    assert ctx.index("<documentos>") < next(i for i, l in enumerate(ctx) if l.startswith("Código de falla"))

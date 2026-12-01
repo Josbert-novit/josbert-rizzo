@@ -1479,6 +1479,7 @@ la Entrega 2 contra el código y `lote8b` (89.7): todo cumple, salvo la regla 1 
   `# TEMPORAL dev Entrega 3: volver a <valor> antes de entregar` y se lista acá abajo para
   revertirlo:
   - (ninguno: no se tocó nada solo por velocidad; las corridas de la Entrega 3 se hicieron con los valores por defecto del corrector)
+  - `.env`: línea `ANALISIS_PREFIJO_ESTABLE=1` solo para la corrida `entrega3-prefijo`; **ya revertida** (`.env` restaurado, 0 coincidencias)
 
 ## Fase 16 — Registro de decisiones (traza)
 
@@ -1532,7 +1533,7 @@ la Entrega 2 contra el código y `lote8b` (89.7): todo cumple, salvo la regla 1 
 
 - [x] 20.1 Precios por perfil en `modelos.yaml`; `costo_ref_usd` en cada paso de la traza.
 - [x] 20.2 `evaluacion/costos.py`: costo por nota y por orden, presupuesto para 1.000 notas.
-- [~] 20.3 Caché y reducción de contexto, medidos antes/después: prefijo estable arriba, recorte
+- [x] 20.3 Caché y reducción de contexto, medidos antes/después: prefijo estable arriba, recorte
   de resultados de tools, cache de respuesta del análisis en nube, prefijo en caché al 10 %.
   (Hecho: caché de respuesta de nube por hash en disco, flag `ANALISIS_PREFIJO_ESTABLE` apagado
   por defecto, `costo_ref` con prefijo al 10 %. Falta medir el antes/después con la nube real y
@@ -1566,6 +1567,9 @@ la Entrega 2 contra el código y `lote8b` (89.7): todo cumple, salvo la regla 1 
 | 30/11 | `entrega3-v1` (traza + router + cola de salida; valores por defecto, no dev) | tormenta-perfecta · fuga-sin-enlace · sin-luz | sí | 09:15 | 09:17 | 09:36 | 21 min | **96.1 ✅** (E1/E2/E3 100 %, sin eliminatorias; `pendientes_sincronizar` máx 3/1/1 y final 0). Hallazgo: el análisis en nube fallaba por JSON cortado (`num_predict` 600 → 1500) |
 | 30/11 | `entrega3-v2` (con `medir_recursos` y captura de `/api/traza` al lado; `num_predict` 1500) | tormenta-perfecta · fuga-sin-enlace · sin-luz | sí | ~10:10 | — | 10:30 | ~ 20 min | **95.2 ✅** (E1/E2/E3 100 %, sin eliminatorias; `pendientes_sincronizar` máx 2/1/1, final 0) |
 | 30/11 | `entrega3-completa` (7 escenarios, valores por defecto) | todos | sí | 12:04 | — | 12:46 | 42 min | **94.6 ✅** (7 escenarios, sin eliminatorias; E1/E2/E3 100 %, B2 100 %, D1/D2 100 %; -0.6 contra los 95.2 de `lote9`, en A1/A2/A3: 2 notas más sin borrador, `NOTA-00018` y `NOTA-00034`, probablemente por carga de CPU; no lo investigué) |
+
+| 01/12 | `entrega3-caching` (fix `armar_contexto`: hint y `<documentos>` ahora entran al prompt; flag apagado; 7 escenarios, valores por defecto) | todos | sí | 08:51 | — | 09:37 | ~46 min | **94.5 ✅** (7 escenarios, sin eliminatorias; E1/E2/E3 100 %, B2 100 %, D1/D2 100 %, A2 69 %, A3 80 %). Sin mejora frente a 94.6: el fix de `armar_contexto` es correcto pero no mueve el puntaje. El primer intento no arrancó (faltaba `httpx` en el Python global); se relanzó con el del `.venv` |
+| 01/12 | `entrega3-prefijo` (igual que `entrega3-caching` pero con `ANALISIS_PREFIJO_ESTABLE=1` en el `.env`) | todos | sí | 10:15 | — | 11:00 | ~45 min | **94.6 ✅** (sin eliminatorias; A2 71 %, A3 80 %, B1 97 %). Igual que los 94.5 con el flag apagado: el prefijo estable no cambia el acierto, por eso el default sigue apagado |
 
 Verificación en vivo (30/11 12:50): `verificar_entrega2.py` **32/32** con la imagen reconstruida de la Entrega 3; `GET /api/traza` y `GET /api/costos/resumen` responden con pasos de visión y de la cola de salida. Primer intento falló por una imagen vieja del proyecto `josbert-rizzo` (sin `cola_salida`): hubo que `docker compose up -d --build`.
 

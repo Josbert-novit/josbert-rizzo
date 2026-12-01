@@ -482,9 +482,7 @@ A esta escala el costo es despreciable; lo que compra el router es independencia
 
 **Caching y reducción de contexto.** (1) Caché de respuestas de nube por hash (modelo + mensajes
 filtrados + esquema) en `MEDIA_DIR/cache_llm`: una repetición o un reintento de la cola no se vuelve a
-pagar (test `test_cache_de_respuestas…`). (2) Prefijo estable arriba (`ANALISIS_PREFIJO_ESTABLE=1`): hints y
-documentos primero, lo variable al final; **apagado por defecto** porque cambia el prompt que midió el
-corrector y no pude medir su efecto en la nube dentro del plazo. (3) El costo de referencia usa el prefijo
+pagar (test `test_cache_de_respuestas…`). (2) Prefijo estable arriba (`ANALISIS_PREFIJO_ESTABLE=1`): hints y documentos primero, lo variable al final. Medido con el corrector (7 escenarios, valores por defecto): flag apagado **94.5**, flag encendido **94.6**; es decir, sin diferencia de acierto, y el ahorro por caché de prefijo solo existe con un proveedor que lo cobre más barato (a USD 1.07 por 1.000 notas no cambia la decisión). Queda **apagado por defecto**. Antes de esta medición el flag no tenía efecto: `armar_contexto` dejaba el hint y los fragmentos RAG fuera del prompt (`BUGS.md` #79, corregido). (3) El costo de referencia usa el prefijo
 en caché al 10 %. (4) Topes que ya existían: 5 lecturas del historiador, tope de caracteres de citas
 (`RAG_MAX_CARACTERES_CONTEXTO`), `num_predict` por llamada.
 
